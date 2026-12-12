@@ -13,98 +13,55 @@
 
 </div>
 
-## 🛠️ Stack
+## Stack
 
-- [**React 19**](https://reactjs.org/) - A JavaScript library for building user interfaces.
-- [**Next.js**](https://nextjs.org/) - The React framework for building production-ready websites.
-- [**TypeScript**](https://www.typescriptlang.org/) - JavaScript with syntax for types.
-- [**Tailwind CSS**](https://tailwindcss.com/) - A utility-first CSS framework for rapidly building custom designs.
-- [**Shadcn/ui**](https://ui.shadcn.com/) - A collection of UI components for React.
-- [**Prisma ORM**](https://www.prisma.io/) - Next-generation Node.js and TypeScript ORM for PostgreSQL.
-- [**Clerk Authentication**](https://clerk.com/) - The most comprehensive User Management Platform.
-- [**Uploadthing**](https://uploadthing.com/) - File Uploads For Next.js Developers.
-- [**Vercel AI SDK**](https://sdk.vercel.ai/) - The AI Toolkit for TypeScript.
-- [**OpenAI**](https://openai.com/) - AI-powered menu extraction using GPT-4o-mini.
-- [**React Hook Form**](https://react-hook-form.com/) - Performant, flexible, and extensible forms.
-- [**Zod**](https://github.com/colinhacks/zod) - TypeScript-first schema declaration and validation.
+Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, Radix and TanStack Table. PostgreSQL stores menu, billing and identity data through Drizzle and a bounded pg pool. Better Auth handles email codes and optional Google sign-in. Owners can enable Mercado Pago subscriptions. Images use Cloudflare R2 and Sharp. Menu transcription uses AI SDK with OpenAI.
 
-## 🚀 Features
+## Local setup
 
-- **User Authentication:** Secure login and account creation using Clerk Authentication.
-- **Store Management:** Create and manage multiple restaurant stores with ease.
-- **AI-Powered Menu Import:** Upload menu images or PDFs and let AI automatically extract all products (name, price, description, category).
-- **Product Management:** Add, edit, and delete menu items with categorization (Food, Drinks, Desserts).
-- **Custom Store URLs:** Each store gets a unique shareable URL path and customizable slug.
-- **QR Code Generator:** Generate custom QR codes for easy menu sharing.
-- **Store Visibility Control:** Temporarily hide stores from public view.
-- **Image Uploads:** Upload store logos and banner images via Uploadthing.
-- **Responsive Dashboard:** Comprehensive dashboard with data tables powered by TanStack Table.
-- **City-based Organization:** Organize stores by cities for better discoverability.
+Use Node 24 and the pnpm release pinned in package.json. Copy `.env.example` to `.env` if the file does not already exist. Configure a dedicated local PostgreSQL database, a unique random `BETTER_AUTH_SECRET` of at least 32 characters, `NEXT_PUBLIC_APP_URL`, `SMTP_URL` and `SMTP_FROM`. The email flow needs a working mailbox or local SMTP capture service.
 
-## 🚀 Getting Started
-
-### Prerequisites
-
-- Node.js 18+ and pnpm
-- PostgreSQL database
-- Clerk account for authentication
-- Uploadthing account for file uploads
-- OpenAI API key for AI menu import
-
-### Installation
-
-1. Clone the repository:
-
-```bash
-git clone https://github.com/facuperezm/second-try-carta-online.git
-cd second-try-carta-online
-```
-
-2. Install dependencies:
-
-```bash
-pnpm install
-```
-
-3. Set up environment variables (see `.env.example`):
-
-```env
-DATABASE_URL=your_postgres_url
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=...
-CLERK_SECRET_KEY=...
-UPLOADTHING_SECRET=...
-UPLOADTHING_APP_ID=...
-OPENAI_API_KEY=...
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-```
-
-4. (Optional) Start local test database with Docker:
-
-```bash
-docker compose up -d  # Runs PostgreSQL on port 5433
-```
-
-5. Initialize the database:
-
-```bash
-npx prisma generate
-npx prisma db push
-tsx prisma/seed.ts  # Optional: seed with sample data
-```
-
-6. Run the development server:
-
-```bash
+```sh
+pnpm install --frozen-lockfile
+pnpm migrate
+pnpm seed
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to see the application.
+The optional local seed adds Casa Córdoba and a sample dish without clearing tables. See [the cutover guide](MIGRATION.md) before running migrations against an existing installation. Google, R2, OpenAI, Mapbox and Mercado Pago are optional for local development.
+
+## Restaurant workflows
+
+- Open `/demo` for a fictional café with five styles. Open `/crear` to paste up to 30 rows before signup. Each row contains section, dish and price in pesos, separated by tabs or semicolons. Continue in the same tab to retain the draft.
+- The first restaurant starts a 14-day Pro trial without a card. Gratis allows one location and 15 products. Pro allows one location and unlimited products at ARS 29,900 monthly or ARS 299,000 annually. Existing Pro agreements keep their previous terms and three-location allowance. Assisted setup is a separate ARS 49,900 inquiry by email.
+- Review AI drafts before publishing. Trial owners get one attempt and paid Pro owners get three per calendar month. A successful repeat of the same file within the same account and month reuses the stored draft. Failed attempts reserve budget. Originals are sent to OpenAI for transcription.
+- Owners manage their team by verified email per location. They notify invitees directly. Managers edit products and see visits and WhatsApp clicks. Staff can update availability. Owners manage schedules, uploads, settings, access and billing.
+- Printed links keep the store ID. City changes redirect to the canonical address. Paused menus hide restaurant data. Published items and schedules remain visible after trial expiry. New additions follow the current plan.
+
+## Verification
+
+Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`. Oxlint runs with type information and `pnpm format` uses Oxfmt. The optional `pnpm hooks:install` installs Lefthook in the checkout. Renovate configuration is in `renovate.json` and requires the repository integration.
+
+For integration tests, export the disposable loopback `DATABASE_URL` to the shell. Run `pnpm test:db` with permission to create and drop isolated test schemas. The tests use local fixtures and simulated payment responses.
+
+For browser tests use the seeded local database, an installed Playwright Chromium shell and the following environment in both terminals. Use a fresh database for each test session. Never point these tests at customer data. The test suite creates accounts and menus. It listens for local email codes on port 25271 while running.
+
+```sh
+export NEXT_PUBLIC_APP_URL=http://127.0.0.1:3217
+export SMTP_URL=smtp://127.0.0.1:25271
+export SMTP_FROM=carta@example.test
+export USAGE_ADMIN_ID=demo-owner
+```
+
+Run `pnpm build` and `pnpm start --hostname 127.0.0.1 --port 3217` in the first terminal. Run `pnpm test:e2e` in the second. Set `CHROMIUM_PATH` only for a separate Chromium headless shell. Playwright uses isolated contexts, a mock keychain and no saved authentication state. Tests include a local menu performance sample.
+
+Review the [Córdoba pilot](PILOT.md) before onboarding real businesses.
 
 ## 📈 Planned Features
 
 - [x] AI-powered menu import from images/PDFs
 - [ ] MercadoPago payment integration for online orders
-- [ ] Subscription tiers (Free/Pro/Enterprise)
+- [x] Gratis and Pro subscription tiers with a 14-day trial for new owners
 - [ ] Analytics dashboard (sales, customer behavior, product performance)
 - [ ] Multi-language support
 - [ ] Customer review system

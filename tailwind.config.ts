@@ -1,12 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   darkMode: ['class'],
-  content: [
-    './pages/**/*.{ts,tsx}',
-    './components/**/*.{ts,tsx}',
-    './app/**/*.{ts,tsx}',
-    './src/**/*.{ts,tsx}',
-  ],
   theme: {
     container: {
       center: true,
@@ -17,7 +11,9 @@ module.exports = {
     },
     extend: {
       fontFamily: {
-        sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
+        sans: ['"DM Sans Variable"', 'sans-serif'],
+        display: ['"Fraunces Variable"', 'Georgia', 'serif'],
+        menu: ['"Source Sans 3 Variable"', 'sans-serif'],
       },
       colors: {
         border: 'hsl(var(--border))',
@@ -58,6 +54,7 @@ module.exports = {
         green: 'hsl(var(--green))',
         coral: 'hsl(var(--coral))',
         cream: 'hsl(var(--cream))',
+        olive: 'hsl(var(--olive))',
         sidebar: {
           DEFAULT: 'hsl(var(--sidebar-background))',
           foreground: 'hsl(var(--sidebar-foreground))',
@@ -204,5 +201,4 @@ module.exports = {
       },
     },
   },
-  plugins: [require('tailwindcss-animate')],
 }

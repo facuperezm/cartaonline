@@ -1,31 +1,28 @@
+import { and, isNull, ne, max, eq } from 'drizzle-orm'
+import { stores as locations } from '@/lib/schema'
 import type { MetadataRoute } from 'next'
 import { db } from '@/lib/db'
 import { getSiteUrl } from '@/lib/site-url'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl()
+  const active = and(
+    isNull(locations.deletedAt),
+    eq(locations.status, 'ACTIVE'),
+  )
   const [stores, cityGroups] = await Promise.all([
-    db.store.findMany({
-      where: {
-        deletedAt: null,
-        status: 'ACTIVE',
-      },
-      select: {
-        citySlug: true,
-        id: true,
-        updatedAt: true,
-      },
+    db.query.stores.findMany({
+      where: active,
+      columns: { citySlug: true, id: true, updatedAt: true },
     }),
-    db.store.groupBy({
-      by: ['citySlug'],
-      where: {
-        deletedAt: null,
-        status: 'ACTIVE',
-      },
-      _max: {
-        updatedAt: true,
-      },
-    }),
+    db
+      .select({
+        citySlug: locations.citySlug,
+        updatedAt: max(locations.updatedAt),
+      })
+      .from(locations)
+      .where(and(active, ne(locations.cityName, '')))
+      .groupBy(locations.citySlug),
   ])
 
   return [
@@ -36,20 +33,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 1,
     },
     {
-      url: `${siteUrl}/sign-in`,
+      url: `${siteUrl}/demo`,
       lastModified: new Date(),
       changeFrequency: 'yearly',
       priority: 0.2,
     },
     {
-      url: `${siteUrl}/sign-up`,
+      url: `${siteUrl}/crear`,
       lastModified: new Date(),
       changeFrequency: 'monthly',
       priority: 0.5,
     },
     ...cityGroups.map((city) => ({
       url: `${siteUrl}/stores/${city.citySlug}`,
-      lastModified: city._max.updatedAt ?? new Date(),
+      lastModified: city.updatedAt ?? new Date(),
       changeFrequency: 'daily' as const,
       priority: 0.7,
     })),

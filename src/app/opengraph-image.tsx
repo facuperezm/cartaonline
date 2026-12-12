@@ -1,7 +1,5 @@
 import { ImageResponse } from 'next/og'
 
-export const runtime = 'edge'
-
 export const alt = 'Carta Online - Tu Menú Digital'
 export const size = {
   width: 1200,
@@ -71,7 +69,6 @@ export default function Image() {
           justifyContent: 'center',
           padding: '60px',
           position: 'relative',
-          zIndex: 10,
         }}
       >
         {/* Logo/Icon */}
@@ -83,7 +80,7 @@ export default function Image() {
             width: '100px',
             height: '100px',
             borderRadius: '28px',
-            background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
+            background: 'linear-gradient(135deg, #b53e24 0%, #922e1a 100%)',
             marginBottom: '32px',
             boxShadow: '0 20px 40px -10px rgba(249,115,22,0.4)',
           }}
@@ -148,7 +145,7 @@ export default function Image() {
             <span
               style={{
                 fontSize: '32px',
-                color: '#f97316',
+                color: '#b53e24',
                 fontWeight: 600,
                 padding: '4px 16px',
                 backgroundColor: 'rgba(249,115,22,0.1)',

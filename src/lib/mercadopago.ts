@@ -1,7 +1,7 @@
 import 'server-only'
 
 import crypto from 'node:crypto'
-import type { SubscriptionStatus } from '@prisma/client'
+import type { Subscription } from '@/lib/schema'
 import { MercadoPagoConfig } from 'mercadopago'
 
 import { serverEnv } from '@/env'
@@ -12,7 +12,7 @@ export const mercadopago = new MercadoPagoConfig({
 
 export const mapMercadoPagoStatus = (
   status?: string | null,
-): SubscriptionStatus => {
+): Subscription['status'] => {
   switch (status) {
     case 'authorized':
       return 'ACTIVE'
@@ -41,18 +41,13 @@ export type SignatureVerifyResult =
  * the request id from the `x-request-id` header, and ts from
  * `x-signature: ts=...,v1=...`.
  *
- * If `MP_WEBHOOK_SECRET` is not configured we return valid=true with a
- * reason and log a warning, so local dev (no tunnel/secret) still works.
  */
 export function verifyMercadoPagoSignature(
   request: Request,
   secret: string | undefined,
 ): SignatureVerifyResult {
   if (!secret) {
-    console.warn(
-      '[MP_WEBHOOK] MP_WEBHOOK_SECRET not configured — skipping verification',
-    )
-    return { valid: true, reason: 'no-secret-configured' }
+    return { valid: false, reason: 'no-secret-configured' }
   }
 
   const sigHeader = request.headers.get('x-signature')
@@ -70,18 +65,18 @@ export function verifyMercadoPagoSignature(
 
   const ts = parts.ts
   const v1 = parts.v1
-  if (!(ts && v1)) {
+  if (!(ts && v1 && /^[a-f0-9]{64}$/i.test(v1))) {
     return { valid: false, reason: 'malformed-signature' }
   }
 
   const url = new URL(request.url)
   const dataId =
     url.searchParams.get('data.id') ?? url.searchParams.get('id') ?? ''
-  if (!dataId) {
+  if (!/^[A-Za-z0-9_-]+$/.test(dataId)) {
     return { valid: false, reason: 'missing-data-id' }
   }
 
-  const manifest = `id:${dataId};request-id:${requestId};ts:${ts};`
+  const manifest = `id:${dataId.toLowerCase()};request-id:${requestId};ts:${ts};`
   const computed = crypto
     .createHmac('sha256', secret)
     .update(manifest)
@@ -108,6 +103,7 @@ export type AuthorizedPaymentDto = {
   status?: string
   transaction_amount?: number
   currency_id?: string
+  payment?: { status?: string }
   payment_id?: number | string
   payment_method_id?: string
   payment_date?: string | null

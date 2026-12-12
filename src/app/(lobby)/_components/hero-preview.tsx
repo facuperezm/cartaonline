@@ -1,181 +1,78 @@
 'use client'
 
-import { Clock, MapPin, QrCode, Share2, Star } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { RotateCcw, TrendingUp } from 'lucide-react'
+import { useState } from 'react'
+import { formatArs } from '@/lib/money'
+import styles from './preview.module.css'
 
-import { PRODUCT_CATEGORIES, type ProductCategory } from '@/config/products'
-
-const PRODUCTS: {
-  name: string
-  desc: string
-  price: number
-  cat: ProductCategory
-}[] = [
-  {
-    name: 'Empanada de Carne',
-    desc: 'Receta tradicional cordobesa',
-    price: 800,
-    cat: 'Comida',
-  },
-  {
-    name: 'Milanesa Napo',
-    desc: 'Con papas fritas',
-    price: 4500,
-    cat: 'Comida',
-  },
-  {
-    name: 'Café con Leche',
-    desc: 'Recién hecho',
-    price: 1200,
-    cat: 'Bebida',
-  },
-  {
-    name: 'Limonada de menta',
-    desc: 'Fresca y casera',
-    price: 1500,
-    cat: 'Bebida',
-  },
-  {
-    name: 'Flan Casero',
-    desc: 'Con dulce de leche',
-    price: 2000,
-    cat: 'Postre',
-  },
-  {
-    name: 'Helado Artesanal',
-    desc: 'Dos bochas a elección',
-    price: 1800,
-    cat: 'Postre',
-  },
+const coffees = [
+  { name: 'Espresso', price: 2500 },
+  { name: 'Cortado', price: 3100 },
+  { name: 'Café con leche', price: 3500 },
+  { name: 'Flat white', price: 4200 },
 ]
 
-const LOOP_MS = 11_000
-const HEADER_DELAY = 0.2
-const CATEGORY_STAGGER = 0.6
-const PRODUCT_STAGGER = 0.35
-
-const formatArs = (amount: number) => `$${amount.toLocaleString('es-AR')}`
+function Espresso() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="mx-auto w-24"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="2.5"
+      viewBox="0 0 110 83"
+    >
+      <path d="M49 19C60 12 40 11 52 2M37 21c6-6-4-7 0-12m23 12c8-7-3-8 1-14" />
+      <path d="M21 55C-17 59 8 77 48 77C95 78 114 60 84 56M24 65q23 9 53-1M80 34C108 19 107 57 77 57M81 40C100 29 97 50 79 51" />
+      <path d="M18 33c0 48 63 48 63 0M25 42q4 14 13 17M19 32C23 23 78 23 81 32S15 43 19 32Z" />
+      <ellipse cx="50" cy="35" fill="currentColor" rx="26" ry="3" />
+    </svg>
+  )
+}
 
 export function HeroPreview() {
-  const [cycle, setCycle] = useState(0)
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      setCycle((c) => c + 1)
-    }, LOOP_MS)
-    return () => {
-      clearInterval(id)
-    }
-  }, [])
+  const [adjusted, setAdjusted] = useState(false)
+  const Icon = adjusted ? RotateCcw : TrendingUp
 
   return (
-    <div
-      className="relative flex h-full w-full flex-col gap-4 bg-gradient-to-br from-card via-card to-muted/30 p-5 motion-reduce:gap-3"
-      key={cycle}
-    >
-      <header className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <h3
-            className="animate-fade-up truncate font-bold text-base opacity-0 motion-reduce:animate-none motion-reduce:opacity-100 sm:text-lg"
-            style={{ animationDelay: `${HEADER_DELAY}s` }}
-          >
-            Café La Costanera
-          </h3>
-          <div
-            className="flex animate-fade-up flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground opacity-0 motion-reduce:animate-none motion-reduce:opacity-100"
-            style={{ animationDelay: `${HEADER_DELAY + 0.15}s` }}
-          >
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-1.5 py-0.5 font-medium text-[10px] text-emerald-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              Abierto
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Clock aria-hidden className="h-3 w-3" />
-              11:00–23:00
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Star
-                aria-hidden
-                className="h-3 w-3 fill-secondary text-secondary"
-              />
-              4.8
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <MapPin aria-hidden className="h-3 w-3" />
-              Av. Mitre 1845
-            </span>
-          </div>
+    <section aria-label="Demostración de precios" className={styles.tablecloth}>
+      <div className="mx-auto max-w-sm rotate-2 border-4 border-background bg-background p-1 text-olive shadow-xl">
+        <div className="border border-olive/50 px-3 py-5 sm:px-8 sm:py-8">
+          <Espresso />
+          <h2 className="text-center font-display text-4xl tracking-tighter sm:text-5xl">
+            Casa Oliva
+          </h2>
+          <p className="mt-2 mb-5 text-center font-semibold text-xs uppercase tracking-widest">
+            Café de barrio · Güemes
+          </p>
+          <ul className="space-y-3 border-olive/40 border-y border-double py-5 tabular-nums">
+            {coffees.map(({ name, price }) => (
+              <li className="flex items-baseline gap-2" key={name}>
+                {name}
+                <span className="grow border-olive/50 border-b border-dotted" />
+                <strong className={adjusted ? 'text-primary' : ''}>
+                  {formatArs(price * (adjusted ? 1.1 : 1))}
+                </strong>
+              </li>
+            ))}
+          </ul>
+          <output className="mt-4 block text-center text-sm">
+            {adjusted
+              ? 'Precios actualizados (+10 %)'
+              : 'Probá cambiar los precios'}
+          </output>
         </div>
-        <div
-          className="flex shrink-0 animate-fade-up items-center gap-1.5 opacity-0 motion-reduce:animate-none motion-reduce:opacity-100"
-          style={{ animationDelay: `${HEADER_DELAY + 0.1}s` }}
-        >
-          <button
-            aria-label="Compartir"
-            className="rounded-full border bg-background p-1.5 text-muted-foreground"
-            tabIndex={-1}
-            type="button"
-          >
-            <Share2 aria-hidden className="h-3.5 w-3.5" />
-          </button>
-          <div className="rounded-xl border bg-background p-1.5 text-primary shadow-sm">
-            <QrCode aria-hidden className="h-5 w-5" />
-          </div>
-        </div>
-      </header>
-
-      <div className="h-px shrink-0 bg-border" />
-
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-        <h4
-          className="animate-fade-up font-semibold text-sm opacity-0 motion-reduce:animate-none motion-reduce:opacity-100"
-          style={{ animationDelay: `${HEADER_DELAY + 0.4}s` }}
-        >
-          Nuestro Menú
-        </h4>
-
-        {PRODUCT_CATEGORIES.map((category, catIdx) => {
-          const items = PRODUCTS.filter((p) => p.cat === category)
-          if (items.length === 0) {
-            return null
-          }
-          const categoryDelay =
-            HEADER_DELAY + 0.6 + catIdx * (CATEGORY_STAGGER + PRODUCT_STAGGER)
-          return (
-            <div className="flex flex-col gap-1.5" key={category}>
-              <span
-                className="animate-fade-up font-medium text-[10px] text-muted-foreground uppercase tracking-wider opacity-0 motion-reduce:animate-none motion-reduce:opacity-100"
-                style={{ animationDelay: `${categoryDelay}s` }}
-              >
-                {category}
-              </span>
-              <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                {items.map((product, idx) => (
-                  <li
-                    className="flex animate-fade-up items-start justify-between gap-2 rounded-lg border bg-background/70 p-2 opacity-0 motion-reduce:animate-none motion-reduce:opacity-100"
-                    key={product.name}
-                    style={{
-                      animationDelay: `${categoryDelay + 0.2 + idx * PRODUCT_STAGGER}s`,
-                    }}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium text-xs leading-tight">
-                        {product.name}
-                      </p>
-                      <p className="truncate text-[10px] text-muted-foreground leading-tight">
-                        {product.desc}
-                      </p>
-                    </div>
-                    <p className="shrink-0 font-semibold text-xs tabular-nums">
-                      {formatArs(product.price)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )
-        })}
       </div>
-    </div>
+      <button
+        className="-mt-1 hover:-translate-y-1 relative mx-auto flex min-h-12 items-center justify-center gap-2 rounded-md bg-olive px-5 py-3 font-semibold text-background shadow-lg transition-transform focus-visible:outline focus-visible:outline-4 focus-visible:outline-primary motion-reduce:transition-none"
+        onClick={() => setAdjusted(!adjusted)}
+        type="button"
+      >
+        <Icon aria-hidden size={18} />
+        {adjusted ? 'Deshacer el ajuste' : 'Subir un 10 %'}
+      </button>
+    </section>
   )
 }

@@ -1,0 +1,10 @@
+pre-commit:
+  commands:
+    lint:
+      run: pnpm lint
+    unit:
+      run: pnpm test
+pre-push:
+  commands:
+    types:
+      run: pnpm typecheck

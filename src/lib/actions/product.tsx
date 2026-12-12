@@ -1,183 +1,135 @@
 'use server'
-
-import { auth } from '@clerk/nextjs/server'
+import { and, eq, isNull } from 'drizzle-orm'
+import { products, stores } from '../schema'
+import { editableStore, staffRole } from '../staff'
+import { auth } from '@/lib/session'
+import { revalidatePath, updateTag } from 'next/cache'
+import { z } from 'zod'
+import { db } from '@/lib/db'
 import {
-  unstable_noStore as noStore,
-  revalidatePath,
-  revalidateTag,
-} from 'next/cache'
-import { redirect } from 'next/navigation'
+  ensureCanCreateProducts,
+  getOwnerPlan,
+  PlanLimitError,
+} from '@/lib/limits'
+import { priceSchema, productSchema } from '@/lib/validations/product'
 
-import type { ProductCategory } from '@/config/products'
-import { ensureCanCreateProducts } from '@/lib/limits'
-import { updateProductSchema } from '@/lib/validations/product'
-
-import { db } from '../db'
-
-export async function getProduct(id: string) {
-  return await db.product.findFirst({ where: { id } })
-}
-
-export async function deleteProduct({ productId }: { productId: string }) {
+const changeSchema = z.object({
+  id: z.string().min(1),
+  before: priceSchema,
+  after: priceSchema,
+})
+const operation = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('prices'),
+    changes: z.array(changeSchema).min(1),
+  }),
+  z.object({
+    kind: z.literal('availability'),
+    id: z.string(),
+    available: z.boolean(),
+  }),
+  z.object({ kind: z.literal('remove'), id: z.string() }),
+  z.object({
+    kind: z.literal('save'),
+    id: z.string().optional(),
+    updatedAt: z.date().optional(),
+    data: productSchema,
+  }),
+])
+export async function mutateMenu(
+  storeId: string,
+  input: z.infer<typeof operation>,
+) {
   const { userId } = await auth()
-
-  if (!userId) {
-    throw new Error('No autorizado. Por favor, inicia sesión.')
+  if (!userId || typeof storeId !== 'string') {
+    return 'No tenés permiso para modificar esta carta.'
   }
-
-  noStore()
-
+  const parsed = operation.safeParse(input)
+  if (!parsed.success) {
+    return 'Revisá los datos del producto.'
+  }
+  const op = parsed.data
   try {
-    // Find product and verify ownership through store
-    const product = await db.product.findFirst({
-      where: {
-        id: productId,
-      },
-      include: {
-        store: true,
-      },
+    const message = await db.transaction(async (tx) => {
+      const [store] = await tx
+        .select({ userId: stores.userId })
+        .from(stores)
+        .where(editableStore(userId, storeId))
+        .for('update')
+      // A revocation can commit while the editor is waiting for the store lock.
+      if (!store) return 'No tenés permiso para modificar esta carta.'
+      if (store.userId !== userId) {
+        const role = await staffRole(userId, storeId, tx)
+        if (!role) return 'No tenés permiso para modificar esta carta.'
+        if (role !== 'manager' && op.kind !== 'availability')
+          return 'Tu permiso solo permite cambiar la disponibilidad.'
+      }
+      const match = (id: string) =>
+        and(
+          eq(products.id, id),
+          eq(products.storeId, storeId),
+          isNull(products.deletedAt),
+        )
+      function check(result: { rowCount: number | null }) {
+        if (result.rowCount !== 1)
+          throw Error('Producto modificado o eliminado')
+      }
+      switch (op.kind) {
+        case 'save':
+          if (op.id) {
+            check(
+              await tx
+                .update(products)
+                .set(op.data)
+                .where(
+                  and(
+                    match(op.id),
+                    op.updatedAt
+                      ? eq(products.updatedAt, op.updatedAt)
+                      : undefined,
+                  ),
+                ),
+            )
+          } else {
+            await ensureCanCreateProducts(store.userId, storeId, 1, tx)
+            await tx.insert(products).values({ ...op.data, storeId })
+          }
+          break
+        case 'remove':
+          check(await tx.delete(products).where(match(op.id)))
+          break
+        case 'availability':
+          check(
+            await tx
+              .update(products)
+              .set({ available: op.available })
+              .where(match(op.id)),
+          )
+          break
+        case 'prices':
+          if (
+            op.changes.length > 1 &&
+            (await getOwnerPlan(store.userId, tx)).planType === 'BASIC'
+          )
+            return 'Suscribite a Pro para ajustar varios precios a la vez.'
+          // A stale price must roll back every row, including on undo.
+          for (const { id, before, after } of op.changes) {
+            check(
+              await tx
+                .update(products)
+                .set({ price: after })
+                .where(and(match(id), eq(products.price, before))),
+            )
+          }
+      }
     })
-
-    if (!product) {
-      throw new Error('Producto no encontrado.')
-    }
-
-    // Verify the user owns the store this product belongs to
-    if (product.store.userId !== userId) {
-      throw new Error('No tienes permiso para eliminar este producto.')
-    }
-
-    await db.product.delete({ where: { id: productId } })
-
-    // Invalidate cache for the store's menu
-    revalidateTag(`store-${product.storeId}`, 'max')
-
-    revalidatePath('/dashboard/stores')
-    redirect('/dashboard/stores')
-  } catch (err) {
-    throw err instanceof Error
-      ? err
-      : new Error('Ocurrió un error. Por favor, intenta de nuevo.')
+    if (message) return message
+  } catch (error) {
+    return error instanceof PlanLimitError
+      ? error.message
+      : 'No se guardó el cambio. Actualizá la página y volvé a intentar.'
   }
-}
-
-type ProductActionState = {
-  errors?: Record<string, string[] | undefined>
-  status: 'idle' | 'error' | 'success'
-  message: string
-}
-
-export async function updateProduct(
-  _state: ProductActionState,
-  formData: FormData,
-): Promise<ProductActionState> {
-  const { userId } = await auth()
-
-  if (!userId) {
-    return {
-      status: 'error',
-      message: 'No autorizado. Por favor, inicia sesión.',
-    }
-  }
-
-  noStore()
-
-  const input = updateProductSchema.safeParse({
-    name: formData.get('name'),
-    price: formData.get('price'),
-    category: formData.get('category'),
-    description: formData.get('description'),
-    id: formData.get('id'),
-  })
-
-  if (!input.success) {
-    return {
-      errors: input.error.flatten().fieldErrors,
-      status: 'error',
-      message: 'Error al editar el producto',
-    }
-  }
-
-  // Verify ownership through store
-  const product = await db.product.findFirst({
-    where: { id: input.data.id },
-    include: { store: true },
-  })
-
-  if (!product) {
-    return {
-      status: 'error',
-      message: 'Producto no encontrado.',
-    }
-  }
-
-  if (product.store.userId !== userId) {
-    return {
-      status: 'error',
-      message: 'No tienes permiso para editar este producto.',
-    }
-  }
-
-  await db.product.update({
-    where: { id: input.data.id },
-    data: {
-      name: input.data.name,
-      price: Number(input.data.price),
-      category: input.data.category,
-      description: input.data.description,
-    },
-  })
-
-  // Invalidate cache for the store's menu
-  revalidateTag(`store-${product.storeId}`, 'max')
-
-  const path = `/dashboard/stores/${product.storeId}`
-  revalidatePath(path)
-  return {
-    message: 'El producto se editó correctamente',
-    status: 'success',
-  }
-}
-
-type AddProductData = {
-  name: string
-  price: string | number
-  category: ProductCategory
-  description: string
-  storeId: string
-}
-
-export async function addProduct(data: AddProductData) {
-  const { userId } = await auth()
-
-  if (!userId) {
-    throw new Error('No autorizado. Por favor, inicia sesión.')
-  }
-
-  const { name, price, category, description, storeId } = data
-
-  // Verify user owns the store before adding product
-  const store = await db.store.findFirst({
-    where: {
-      id: storeId,
-      userId,
-    },
-  })
-
-  if (!store) {
-    throw new Error(
-      'Tienda no encontrada o no tienes permiso para agregar productos.',
-    )
-  }
-
-  await ensureCanCreateProducts(userId, storeId, 1)
-
-  await db.product.create({
-    data: { name, price: Number(price), category, description, storeId },
-  })
-
-  // Invalidate cache for the store's menu
-  revalidateTag(`store-${storeId}`, 'max')
-
+  updateTag(`store-${storeId}`)
   revalidatePath(`/dashboard/stores/${storeId}`)
+  return null
 }

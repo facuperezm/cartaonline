@@ -1,13 +1,9 @@
-import * as React from 'react'
-
+import { useSyncExternalStore } from 'react'
+const subscribe = () => () => {}
 export function useMounted() {
-  const [mounted, setMounted] = React.useState(false)
-
-  React.useEffect(() => {
-    setMounted(true)
-
-    return () => setMounted(false)
-  }, [])
-
-  return mounted
+  return useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  )
 }

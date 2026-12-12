@@ -19,7 +19,7 @@ import {
 
 const navItems = [
   {
-    title: 'Tiendas',
+    title: 'Locales',
     href: '/dashboard/stores',
     icon: Store,
   },
@@ -49,11 +49,11 @@ export function AppSidebar() {
                   <ChefHat className="size-4" />
                 </div>
                 <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-sans font-semibold">
-                    Carta Online
+                  <span className="truncate font-display font-bold text-lg tracking-tight">
+                    carta<span className="text-primary">online.</span>
                   </span>
                   <span className="truncate text-muted-foreground text-xs">
-                    Dashboard
+                    Panel
                   </span>
                 </div>
               </Link>
@@ -64,7 +64,7 @@ export function AppSidebar() {
 
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Menu</SidebarGroupLabel>
+          <SidebarGroupLabel>Menú</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {navItems.map((item) => {
@@ -91,6 +91,11 @@ export function AppSidebar() {
 
       <SidebarFooter>
         <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild size="sm">
+              <Link href="/sign-out">Cerrar sesión</Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton asChild size="sm">
               <Link

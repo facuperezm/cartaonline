@@ -1,9 +1,12 @@
-import type { Subscription } from '@prisma/client'
+import type { Subscription } from '@/lib/schema'
 
-import { PLANS, type Plan } from '@/config/plans'
+import { LEGACY_PRO, PLANS, type Plan } from '@/config/plans'
 
 type SubscriptionLike =
-  | Pick<Subscription, 'status' | 'planType' | 'currentPeriodEnd'>
+  | Pick<
+      Subscription,
+      'status' | 'planType' | 'currentPeriodEnd' | 'locationLimit'
+    >
   | null
   | undefined
 
@@ -21,9 +24,16 @@ export function getPlan(planType: Subscription['planType']): Plan {
  * The plan a user is entitled to right now. Cancelled subscriptions
  * stay on their paid plan until currentPeriodEnd (grace period).
  */
-export function getActivePlan(subscription: SubscriptionLike): Plan {
+export function getActivePlan(
+  subscription: SubscriptionLike,
+  trialUntil?: Date | null,
+): Plan {
+  const fallback =
+    trialUntil && trialUntil > new Date()
+      ? getPlan('PRO')
+      : (BASIC_PLAN as Plan)
   if (!subscription) {
-    return BASIC_PLAN as Plan
+    return fallback
   }
 
   const inGracePeriod =
@@ -33,7 +43,11 @@ export function getActivePlan(subscription: SubscriptionLike): Plan {
 
   const entitled = subscription.status === 'ACTIVE' || inGracePeriod
 
-  return entitled ? getPlan(subscription.planType) : (BASIC_PLAN as Plan)
+  if (!entitled) return fallback
+  if (subscription.planType === 'PRO' && subscription.locationLimit === 3) {
+    return LEGACY_PRO
+  }
+  return getPlan(subscription.planType)
 }
 
 /**

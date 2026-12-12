@@ -1,0 +1,30 @@
+BEGIN;
+
+ALTER TABLE "User" ADD COLUMN "trialUntil" TIMESTAMP(3);
+ALTER TABLE "Store" ADD COLUMN "theme" TEXT NOT NULL DEFAULT 'editorial';
+ALTER TABLE "Product"
+  ALTER COLUMN "category" DROP DEFAULT,
+  ALTER COLUMN "category" TYPE TEXT USING "category"::text,
+  ADD COLUMN "available" BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN "position" INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN "photoUrl" TEXT,
+  ADD COLUMN "dietary" TEXT;
+ALTER TABLE "Product" ALTER COLUMN "category" SET DEFAULT 'Comida';
+
+CREATE TABLE "MenuSchedule" (
+  "storeId" TEXT NOT NULL REFERENCES "Store"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "category" TEXT NOT NULL,
+  "days" INTEGER[] NOT NULL,
+  "start" INTEGER NOT NULL,
+  "end" INTEGER NOT NULL,
+  PRIMARY KEY ("storeId", "category")
+);
+
+CREATE TABLE "MenuDay" (
+  "storeId" TEXT NOT NULL REFERENCES "Store"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "day" DATE NOT NULL,
+  "views" INTEGER NOT NULL DEFAULT 0,
+  "orders" INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY ("storeId", "day")
+);
+COMMIT;

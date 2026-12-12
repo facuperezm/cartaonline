@@ -1,16 +1,22 @@
 'use server'
 
-import { auth, currentUser } from '@clerk/nextjs/server'
-import { revalidateTag } from 'next/cache'
+import { and, eq, ne } from 'drizzle-orm'
+import { auth, currentUser } from '@/lib/session'
+import { updateTag } from 'next/cache'
 import { redirect } from 'next/navigation'
 
 import { db } from '@/lib/db'
-import { ensureCanCreateStore, PlanLimitError } from '@/lib/limits'
+import { users, stores, products } from '@/lib/schema'
+import {
+  ensureCanCreateStore,
+  PlanLimitError,
+  ownedStore,
+  ensureCanCreateProducts,
+} from '@/lib/limits'
 import { retrieveMapboxFeature } from '@/lib/mapbox'
+import { starterSchema } from '@/lib/starter'
 
 import { storeSchema, updateStoreSchema } from '../validations/store'
-
-const UPLOADTHING_S3_URL = 'https://uploadthing-prod.s3.us-west-2.amazonaws.com'
 
 function optionalFormString(value: FormDataEntryValue | null) {
   return typeof value === 'string' && value.length > 0 ? value : undefined
@@ -23,11 +29,8 @@ async function requireStoreOwner(storeId: string) {
     throw new Error('No autorizado. Por favor, inicia sesión.')
   }
 
-  const store = await db.store.findFirst({
-    where: {
-      id: storeId,
-      userId,
-    },
+  const store = await db.query.stores.findFirst({
+    where: ownedStore(userId, storeId),
   })
 
   if (!store) {
@@ -39,18 +42,18 @@ async function requireStoreOwner(storeId: string) {
   return store
 }
 
-export async function deleteStore(storeId: string) {
+export async function deleteStore(storeId: string, form: FormData) {
   const store = await requireStoreOwner(storeId)
 
-  await db.product.deleteMany({
-    where: {
-      storeId,
-    },
-  })
-  await db.store.delete({ where: { id: storeId } })
+  if (form.get('confirm') !== 'delete') {
+    throw new Error('Confirmá la eliminación del local.')
+  }
+  // Related menu data is removed atomically by the Store foreign keys.
+  await db.delete(stores).where(ownedStore(store.userId, storeId))
+  updateTag(`store-${storeId}`)
 
   // Invalidate cache for the city's store list
-  revalidateTag(`stores-city-${store.citySlug}`, 'max')
+  updateTag(`stores-city-${store.citySlug}`)
 
   redirect('/dashboard/stores')
 }
@@ -61,19 +64,16 @@ export async function updateStore(storeId: string, fd: FormData) {
 
   const input = updateStoreSchema.parse({
     name: optionalFormString(fd.get('name')),
-    description: optionalFormString(fd.get('description')),
+    description: fd.get('description') ?? undefined,
+    phone: fd.get('phone') ?? undefined,
+    theme: fd.get('theme') ?? undefined,
     mapboxId: optionalFormString(fd.get('mapboxId')),
     sessionToken: optionalFormString(fd.get('sessionToken')),
   })
 
   if (input.name) {
-    const storeWithSameName = await db.store.findFirst({
-      where: {
-        name: input.name,
-        id: {
-          not: storeId,
-        },
-      },
+    const storeWithSameName = await db.query.stores.findFirst({
+      where: and(eq(stores.name, input.name), ne(stores.id, storeId)),
     })
 
     if (storeWithSameName) {
@@ -86,13 +86,13 @@ export async function updateStore(storeId: string, fd: FormData) {
       ? await retrieveMapboxFeature(input.mapboxId, input.sessionToken)
       : null
 
-  const updatedStore = await db.store.update({
-    where: {
-      id: storeId,
-    },
-    data: {
+  const [updatedStore] = await db
+    .update(stores)
+    .set({
       ...(input.name ? { name: input.name } : {}),
-      ...(input.description ? { description: input.description } : {}),
+      description: input.description,
+      theme: input.theme,
+      phone: input.phone,
       ...(location
         ? {
             address: location.address,
@@ -103,14 +103,15 @@ export async function updateStore(storeId: string, fd: FormData) {
             longitude: location.longitude,
           }
         : {}),
-    },
-  })
+    })
+    .where(ownedStore(existingStore.userId, storeId))
+    .returning()
 
   // Invalidate cache for this store and city listings
-  revalidateTag(`store-${storeId}`, 'max')
-  revalidateTag(`stores-city-${oldCitySlug}`, 'max')
+  updateTag(`store-${storeId}`)
+  updateTag(`stores-city-${oldCitySlug}`)
   if (updatedStore.citySlug !== oldCitySlug) {
-    revalidateTag(`stores-city-${updatedStore.citySlug}`, 'max')
+    updateTag(`stores-city-${updatedStore.citySlug}`)
   }
 
   redirect('/dashboard/stores')
@@ -120,42 +121,44 @@ export async function updateStoreStatus(storeId: string, fd: FormData) {
   const store = await requireStoreOwner(storeId)
 
   const status = fd.get('status')
+  if (status !== store.status) {
+    throw new Error('La visibilidad cambió. Actualizá la página.')
+  }
 
-  await db.store.update({
-    where: {
-      id: storeId,
-    },
-    data: {
-      status: status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
-    },
-  })
+  const changed = await db
+    .update(stores)
+    .set({ status: status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' })
+    .where(and(ownedStore(store.userId, storeId), eq(stores.status, status)))
+  if (!changed.rowCount)
+    throw Error('La visibilidad cambió. Actualizá la página.')
 
   // Invalidate cache for this store and city listing (status affects visibility)
-  revalidateTag(`store-${storeId}`, 'max')
-  revalidateTag(`stores-city-${store.citySlug}`, 'max')
+  updateTag(`store-${storeId}`)
+  updateTag(`stores-city-${store.citySlug}`)
 
   redirect('/dashboard/stores')
 }
 
 type CreateStoreState = {
+  storeId?: string
   success: boolean
   error: string
   message: string
   formData?: Record<string, FormDataEntryValue>
 }
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Server action with comprehensive error handling
 export async function createStore(
   _prevState: CreateStoreState,
   formData: FormData,
 ): Promise<CreateStoreState> {
   try {
+    const draft = formData.get('starter')
+    const starter =
+      typeof draft === 'string' && draft
+        ? starterSchema.parse(JSON.parse(draft))
+        : null
     const validatedFields = storeSchema.parse({
       name: formData.get('name'),
-      phone: formData.get('phone'),
-      description: formData.get('description'),
-      mapboxId: formData.get('mapboxId'),
-      sessionToken: formData.get('sessionToken'),
     })
 
     const { userId } = await auth()
@@ -169,28 +172,22 @@ export async function createStore(
       }
     }
 
-    // Check if store name already exists for this user
-    const existingStore = await db.store.findFirst({
-      where: {
-        name: validatedFields.name,
-        userId,
-      },
+    const existingStore = await db.query.stores.findFirst({
+      where: eq(stores.name, validatedFields.name),
     })
-
     if (existingStore) {
       return {
         success: false,
-        error:
-          'Ya tienes una tienda con este nombre. Por favor, elige otro nombre.',
+        error: 'Ya existe un local con ese nombre. Elegí otro.',
         message: '',
         formData: Object.fromEntries(formData),
       }
     }
 
     // Ensure User exists in database (upsert to handle first-time users)
-    const clerkUser = await currentUser()
+    const profile = await currentUser()
 
-    if (!clerkUser) {
+    if (!profile) {
       return {
         success: false,
         error: 'No se pudo obtener información del usuario.',
@@ -199,62 +196,59 @@ export async function createStore(
       }
     }
 
-    await db.user.upsert({
-      where: {
-        userId,
-      },
-      update: {},
-      create: {
-        userId,
-        name: clerkUser.fullName || clerkUser.username || 'Usuario',
-        email: clerkUser.emailAddresses[0]?.emailAddress || '',
-        imageUrl: clerkUser.imageUrl || '',
-      },
+    const store = await db.transaction(async (tx) => {
+      await tx
+        .insert(users)
+        .values({
+          userId,
+          trialUntil: new Date(Date.now() + 14 * 86_400_000),
+          name: profile.name || 'Usuario',
+          email: profile.email,
+          imageUrl: profile.image ?? '',
+        })
+        .onConflictDoNothing({ target: users.userId })
+      await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.userId, userId))
+        .for('update')
+      await ensureCanCreateStore(userId, tx)
+      const [created] = await tx
+        .insert(stores)
+        .values({
+          userId,
+          name: validatedFields.name,
+          address: '',
+          cityName: '',
+          citySlug: 'carta',
+          theme: starter?.theme,
+          province: '',
+          latitude: 0,
+          longitude: 0,
+          description: '',
+          phone: '',
+        })
+        .returning()
+      if (starter) {
+        await ensureCanCreateProducts(
+          userId,
+          created.id,
+          starter.products.length,
+          tx,
+        )
+        await tx
+          .insert(products)
+          .values(
+            starter.products.map((row) => ({ ...row, storeId: created.id })),
+          )
+      }
+      return created
     })
-
-    await ensureCanCreateStore(userId)
-
-    const location = await retrieveMapboxFeature(
-      validatedFields.mapboxId,
-      validatedFields.sessionToken,
-    )
-
-    await db.store.create({
-      data: {
-        name: validatedFields.name,
-        address: location.address,
-        cityName: location.cityName,
-        citySlug: location.citySlug,
-        province: location.province,
-        latitude: location.latitude,
-        longitude: location.longitude,
-        description: validatedFields.description,
-        phone: validatedFields.phone,
-        status: 'ACTIVE',
-        user: {
-          connect: {
-            userId,
-          },
-        },
-      },
-    })
-
     // Invalidate cache for the city's store list
-    revalidateTag(`stores-city-${location.citySlug}`, 'max')
+    updateTag(`stores-city-${store.citySlug}`)
 
-    redirect('/dashboard/stores')
+    return { success: true, error: '', message: '', storeId: store.id }
   } catch (error: unknown) {
-    // Allow Next.js redirect to propagate
-    if (
-      error &&
-      typeof error === 'object' &&
-      'digest' in error &&
-      typeof (error as { digest: unknown }).digest === 'string' &&
-      (error as { digest: string }).digest.startsWith('NEXT_REDIRECT')
-    ) {
-      throw error
-    }
-
     if (error instanceof PlanLimitError) {
       return {
         success: false,
@@ -286,10 +280,10 @@ export async function createStore(
     if (error instanceof Error) {
       let errorMessage = 'Error al crear la tienda. '
 
-      if (error.message.includes('Unique constraint')) {
+      if ((error.cause as { code?: string })?.code === '23505') {
         errorMessage += 'Ya existe una tienda con este nombre.'
       } else {
-        errorMessage += error.message
+        errorMessage += 'Volvé a intentarlo en unos minutos.'
       }
 
       return {
@@ -308,40 +302,4 @@ export async function createStore(
       formData: Object.fromEntries(formData),
     }
   }
-}
-
-async function upsertStoreImage(
-  kind: 'banner' | 'logo',
-  { key, storeId }: { key: string; storeId: string },
-) {
-  try {
-    await requireStoreOwner(storeId)
-
-    const url = `${UPLOADTHING_S3_URL}/${key}`
-    const create = { key, name: key, url, status: 'SUCCESS' as const, storeId }
-    const update = { storeId, url }
-
-    await (kind === 'banner'
-      ? db.banner.upsert({ where: { key }, create, update })
-      : db.logo.upsert({ where: { key }, create, update }))
-
-    // Invalidate cache for this store (image is part of store data)
-    revalidateTag(`store-${storeId}`, 'max')
-
-    return { success: true }
-  } catch (error: unknown) {
-    console.error(
-      `Store ${kind} upsert error:`,
-      error instanceof Error ? error.stack : error,
-    )
-    return { success: false, error: `Error al crear el ${kind}` }
-  }
-}
-
-export async function createBanner(data: { key: string; storeId: string }) {
-  return await upsertStoreImage('banner', data)
-}
-
-export async function createLogo(data: { key: string; storeId: string }) {
-  return await upsertStoreImage('logo', data)
 }

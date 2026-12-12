@@ -681,12 +681,7 @@ const SidebarMenuSkeleton = ({
 }: React.ComponentProps<'div'> & {
   showIcon?: boolean
 } & { ref?: React.RefObject<HTMLDivElement | null> }) => {
-  // Random width between 50 to 90%.
-  const width = React.useMemo(
-    () => `${Math.floor(Math.random() * 40) + 50}%`,
-    [],
-  )
-
+  const width='72%'
   return (
     <div
       className={cn('flex h-8 items-center gap-2 rounded-md px-2', className)}

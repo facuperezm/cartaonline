@@ -1,3 +1,5 @@
+import { and, isNull, eq } from 'drizzle-orm'
+import { stores } from '@/lib/schema'
 /* eslint-disable @next/next/no-img-element */
 
 import { permanentRedirect } from 'next/navigation'
@@ -25,9 +27,13 @@ export default async function Image({
   params: Promise<{ city: string; id: string }>
 }) {
   const { city, id } = await params
-  const store = await db.store.findFirst({
-    where: { id, deletedAt: null },
-    include: {
+  const store = await db.query.stores.findFirst({
+    where: and(
+      eq(stores.id, id),
+      eq(stores.status, 'ACTIVE'),
+      isNull(stores.deletedAt),
+    ),
+    with: {
       banner: true,
     },
   })

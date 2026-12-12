@@ -1,120 +1,102 @@
 'use client'
 
-import { AlertCircle } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useActionState, useEffect, useState } from 'react'
-import { MapboxAddressSearch } from '@/app/(dashboard)/_components/mapbox-address-search'
-import { Icons } from '@/components/icons'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import { createStore } from '@/lib/actions/store'
-
-const initialState = {
-  success: false,
-  error: '',
-  message: '',
-  formData: undefined as Record<string, FormDataEntryValue> | undefined,
-}
+import { formatArs } from '@/lib/money'
+import { type Starter, starterKey, starterSchema } from '@/lib/starter'
 
 export function AddStoreForm() {
-  const [state, action, isPending] = useActionState(createStore, initialState)
-  const [sessionToken] = useState(() => crypto.randomUUID())
-  const [formData, setFormData] = useState({
-    name: '',
-    phone: '',
-    description: '',
+  const [name, setName] = useState('')
+  const [draft, setDraft] = useState<Starter | null>(null)
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(starterKey)
+      if (saved) {
+        const next = starterSchema.parse(JSON.parse(saved))
+        // oxlint-disable-next-line react/set-state-in-effect -- Restore a tab-local draft only after hydration.
+        setDraft(next)
+        setName(next.name)
+      }
+    } catch {
+      // A disabled session store must not prevent manual setup.
+    }
+  }, [])
+  const [state, action, isPending] = useActionState(createStore, {
+    success: false,
+    error: '',
+    message: '',
   })
 
-  // Restore form data if there was an error
+  const submitLabel = draft ? 'Publicar mi carta' : 'Crear local y cargar menú'
+  const actionLabel = isPending ? 'Creando tu carta…' : submitLabel
   useEffect(() => {
-    if (state?.formData) {
-      setFormData({
-        name: (state.formData.name as string) || '',
-        phone: (state.formData.phone as string) || '',
-        description: (state.formData.description as string) || '',
-      })
+    if (state.success && state.storeId) {
+      try {
+        sessionStorage.removeItem(starterKey)
+      } finally {
+        window.location.replace(`/dashboard/stores/${state.storeId}`)
+      }
     }
-  }, [state?.formData])
-
-  const handleInputChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
-  ) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    })
-  }
-
+  }, [state])
   return (
-    <form action={action} className="grid w-full max-w-xl gap-5">
-      {state?.error ? (
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Error al crear la tienda</AlertTitle>
-          <AlertDescription>{state.error}</AlertDescription>
-        </Alert>
-      ) : null}
-
-      {state?.success === true && state?.message ? (
-        <Alert className="border-green-500 text-green-700">
-          <AlertTitle>¡Éxito!</AlertTitle>
-          <AlertDescription>{state.message}</AlertDescription>
-        </Alert>
-      ) : null}
-
-      <Label className="flex flex-col gap-2" htmlFor="name">
-        Nombre de la tienda
+    <form action={action} className="grid gap-5">
+      <div className="space-y-2">
+        <Label htmlFor="name">Nombre del local</Label>
         <Input
+          autoComplete="organization"
+          className="h-12 text-base"
+          id="name"
+          maxLength={50}
+          minLength={3}
           name="name"
-          onChange={handleInputChange}
-          placeholder="Empanadas Argentas"
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Casa Oliva"
           required
-          value={formData.name}
+          value={name}
         />
-      </Label>
-      <MapboxAddressSearch required sessionToken={sessionToken} />
-      <Label className="flex flex-col gap-2" htmlFor="phone">
-        Teléfono
-        <Input
-          name="phone"
-          onChange={handleInputChange}
-          placeholder="Tu número de WhatsApp con 54 y la característica (543757123456)"
-          required
-          type="tel"
-          value={formData.phone}
-        />
-      </Label>
-      <Label className="flex flex-col gap-2" htmlFor="description">
-        Descripción del negocio
-        <Textarea
-          autoComplete="false"
-          name="description"
-          onChange={handleInputChange}
-          placeholder="El mejor restaurant de empanadas del planeta tierra"
-          value={formData.description}
-        />
-      </Label>
+      </div>
+      {draft ? (
+        <div className="space-y-3">
+          <input name="starter" type="hidden" value={JSON.stringify(draft)} />
+          <p>Revisá tu borrador antes de publicarlo.</p>
+          <ul className="max-h-64 divide-y overflow-auto">
+            {draft.products.map((row, i) => (
+              <li className="flex flex-wrap justify-between gap-2 py-2" key={i}>
+                <span>
+                  {row.category} · {row.name}
+                </span>
+                <strong>{formatArs(row.price)}</strong>
+              </li>
+            ))}
+          </ul>
+          <Button
+            onClick={() => {
+              sessionStorage.removeItem(starterKey)
+              setDraft(null)
+            }}
+            type="button"
+            variant="outline"
+          >
+            Descartar borrador
+          </Button>
+        </div>
+      ) : null}
+      {Boolean(state.error) && (
+        <p className="text-destructive text-sm" role="alert">
+          {state.error}
+        </p>
+      )}
       <Button
-        className="w-fit transition-all"
-        disabled={isPending}
+        className="min-h-12 gap-2"
+        disabled={isPending || state.success}
         type="submit"
       >
-        {isPending ? (
-          <>
-            <Icons.spinner
-              aria-hidden="true"
-              className="mr-2 h-4 w-4 animate-spin"
-            />{' '}
-            Creando tienda....
-          </>
-        ) : (
-          <>
-            Crear tienda
-            <span className="sr-only">Agregar tienda</span>
-          </>
-        )}
+        {actionLabel}
+        <ArrowRight aria-hidden size={16} />
       </Button>
     </form>
   )

@@ -1,4 +1,4 @@
-import { auth } from '@clerk/nextjs/server'
+import { auth } from '@/lib/session'
 import type { Metadata } from 'next'
 import { AddStoreForm } from '@/app/(dashboard)/(routes)/dashboard/stores/new/_components/add-store'
 import {
@@ -10,8 +10,8 @@ import { Shell } from '@/components/shell'
 import { Card, CardContent } from '@/components/ui/card'
 
 export const metadata: Metadata = {
-  title: 'Nueva empresa',
-  description: 'Agrega tu nueva empresa a Carta Online',
+  title: 'Nuevo local',
+  description: 'Creá la carta digital de tu local.',
 }
 
 export default async function NewStorePage() {
@@ -22,21 +22,15 @@ export default async function NewStorePage() {
   }
 
   return (
-    <Shell variant="sidebar">
-      <PageHeader
-        aria-labelledby="new-store-page-header-heading"
-        id="new-store-page-header"
-      >
-        <PageHeaderHeading>Nueva tienda</PageHeaderHeading>
+    <Shell className="mx-auto max-w-xl" variant="sidebar">
+      <PageHeader id="new-store-page-header">
+        <PageHeaderHeading>¿Cómo se llama tu local?</PageHeaderHeading>
         <PageHeaderDescription>
-          Agregá una nueva tienda a tu cuenta
+          Con el nombre alcanza para empezar. Después podés cargar tu menú y
+          personalizar tu carta.
         </PageHeaderDescription>
       </PageHeader>
-      <Card
-        aria-labelledby="new-store-page-form-heading"
-        as="section"
-        id="new-store-page-form-container"
-      >
+      <Card as="section" id="new-store-page-form-container">
         <CardContent className="mt-6">
           <AddStoreForm />
         </CardContent>

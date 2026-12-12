@@ -1,6 +1,5 @@
 'use client'
 
-import { useUser } from '@clerk/nextjs'
 import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -10,28 +9,23 @@ import { Button } from '@/components/ui/button'
 type SubscriptionButtonProps = {
   className?: string
   label?: string
+  annual?: boolean
 }
 
 export function SubscriptionButton({
   className,
+  annual = false,
   label = 'Suscribirse al plan Pro',
 }: SubscriptionButtonProps) {
   const [isLoading, setIsLoading] = useState(false)
-  const { user } = useUser()
 
   const handleSubscription = async () => {
     try {
-      const email = user?.emailAddresses[0]?.emailAddress
-      if (!email) {
-        toast.error('No se encontró un email asociado a tu cuenta')
-        return
-      }
-
       setIsLoading(true)
       const response = await fetch('/api/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, planType: 'PRO' }),
+        body: JSON.stringify({ annual, planType: 'PRO' }),
       })
 
       const data = await response.json().catch(() => null)
@@ -59,6 +53,9 @@ export function SubscriptionButton({
 
   return (
     <Button
+      aria-busy={isLoading}
+      aria-label={label}
+      variant={annual ? 'outline' : 'default'}
       className={className}
       disabled={isLoading}
       onClick={handleSubscription}

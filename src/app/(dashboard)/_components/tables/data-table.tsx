@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/table'
 
 import { AddProductForm } from '../../(routes)/dashboard/stores/[id]/_components/add-product'
+import { EditorOnly } from '../menu-access'
 import { ImportMenuDialog } from '../import-menu-dialog'
 import { DataTablePagination } from './data-table-pagination'
 import { DataTableToolbar } from './data-table-toolbar'
@@ -54,6 +55,8 @@ export function DataTable<TData, TValue>({
   )
   const [open, setOpen] = React.useState(false)
 
+  const editorOnly = React.useContext(EditorOnly)
+  // oxlint-disable-next-line react/incompatible-library -- TanStack Table exposes mutable getters. This component does not use React Compiler.
   const table = useReactTable({
     data,
     columns,
@@ -62,6 +65,7 @@ export function DataTable<TData, TValue>({
     onSortingChange: setSorting,
     getSortedRowModel: getSortedRowModel(),
     state: {
+      columnVisibility: { category: false },
       sorting,
       columnFilters,
     },
@@ -71,9 +75,10 @@ export function DataTable<TData, TValue>({
 
   return (
     <div>
-      <div className="flex items-center justify-between py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 py-4">
         <div className="flex flex-col items-start gap-1 md:flex-row">
           <Input
+            aria-label="Buscar producto"
             className="h-8 max-w-sm"
             onChange={(event) =>
               table.getColumn('name')?.setFilterValue(event.target.value)
@@ -84,15 +89,15 @@ export function DataTable<TData, TValue>({
           <DataTableToolbar table={table} />
         </div>
 
-        <div className="flex gap-1">
-          <ImportMenuDialog storeId={storeId} />
+        <div className="flex flex-wrap gap-2">
+          {!editorOnly && <ImportMenuDialog storeId={storeId} />}
           <Dialog onOpenChange={setOpen} open={open}>
             <DialogTrigger asChild>
               <Button className="ml-1 h-8" variant="outline">
                 Agregar
               </Button>
             </DialogTrigger>
-            <DialogContent className="sm:max-w-[425px]">
+            <DialogContent className="max-h-[90dvh] overflow-auto sm:max-w-md">
               <DialogHeader>
                 <DialogTitle>Agregar producto</DialogTitle>
                 <DialogDescription>
@@ -105,7 +110,7 @@ export function DataTable<TData, TValue>({
         </div>
       </div>
       <div className="rounded-md border">
-        <Table>
+        <Table className="table-fixed">
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -152,7 +157,7 @@ export function DataTable<TData, TValue>({
           </TableBody>
         </Table>
       </div>
-      <DataTablePagination table={table} />
+      {table.getPageCount() > 0 ? <DataTablePagination table={table} /> : null}
     </div>
   )
 }

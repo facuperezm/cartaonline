@@ -1,67 +1,92 @@
-import type { Banner, Store } from '@prisma/client'
-import { Clock, MapPin, Phone, Share2, Star } from 'lucide-react'
+import { Printer, Share2 } from 'lucide-react'
 import Image from 'next/image'
-import { Shell } from '@/components/shell'
-import { Button } from '@/components/ui/button'
+import { useState, useEffect } from 'react'
+import type { MenuStore } from './product-list'
 
-type StoreHeaderProps = {
-  store: Store & { banner: Banner | null }
+async function share(title: string) {
+  const url = location.origin + location.pathname
+  try {
+    if (navigator.share) {
+      await navigator.share({ title, url })
+    } else {
+      await navigator.clipboard.writeText(url)
+      return 'Enlace copiado'
+    }
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      return
+    }
+    return 'Copiá el enlace desde la barra del navegador.'
+  }
 }
 
-export function StoreHeader({ store }: StoreHeaderProps) {
+export function StoreHeader({ store }: { store: MenuStore }) {
+  const [notice, setNotice] = useState<string>()
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(undefined), 3500)
+    return () => window.clearTimeout(timer)
+  }, [notice])
   return (
-    <div className="relative h-[40vh] min-h-[300px] w-full">
-      <div className="absolute inset-0">
+    <header className="text-center">
+      {!!store.banner && (
         <Image
-          alt={store.name}
-          className="h-full w-full object-cover"
-          fill
-          priority
-          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 100vw, 100vw"
-          src={store.banner?.url ?? '/images/restaurant.webp'}
+          alt=""
+          className="h-24 w-full object-cover sm:h-40 print:hidden"
+          height={160}
+          src={store.banner.url}
+          width={896}
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/50 to-black/40" />
+      )}
+      <div className="my-2 flex items-center gap-1 text-sm">
+        <p className="mr-auto text-left">
+          {[store.address, store.cityName].filter(Boolean).join(' · ')}
+        </p>
+        <button
+          aria-label="Imprimir carta"
+          className="p-3 hover:opacity-75 print:hidden"
+          onClick={() => window.print()}
+          type="button"
+        >
+          <Printer size={20} />
+        </button>
+        <button
+          aria-label="Compartir carta"
+          className="p-3 hover:opacity-75 print:hidden"
+          onClick={async () => setNotice(await share(store.name))}
+          type="button"
+        >
+          <Share2 size={20} />
+        </button>
       </div>
-      <div className="absolute inset-x-0 bottom-0">
-        <Shell>
-          <div className="space-y-4 text-black">
-            <div className="flex flex-wrap items-center gap-2 text-primary-foreground">
-              <div className="rounded-full bg-primary px-3 py-1 font-medium text-sm">
-                Abierto
-              </div>
-              <div className="flex items-center gap-1">
-                <Clock className="h-4 w-4" />
-                <span className="text-sm">11:00 - 23:00</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <Star className="h-4 w-4 text-yellow-400" />
-                <span className="text-sm">4.8 (200+ reseñas)</span>
-              </div>
-            </div>
-            <h1 className="font-bold text-4xl text-white md:text-5xl">
-              {store.name}
-            </h1>
-            <div className="flex flex-wrap items-center gap-4 text-primary-foreground">
-              <div className="flex items-center gap-2">
-                <MapPin className="h-4 w-4" />
-                <span>
-                  {store.address}, {store.cityName}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Phone className="h-4 w-4" />
-                <span>{store.phone}</span>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <Button size="lg" variant="secondary">
-                <Share2 className="mr-2 h-4 w-4" />
-                Compartir
-              </Button>
-            </div>
-          </div>
-        </Shell>
+      <div className="relative print:hidden" role="status">
+        {notice && (
+          <span className="absolute right-0 z-20 max-w-full rounded-md bg-foreground px-3 py-2 text-sm text-background shadow-sm">
+            {notice}
+          </span>
+        )}
       </div>
-    </div>
+      {!!store.logo && (
+        <Image
+          alt=""
+          className="mx-auto mb-2 size-16 rounded-full object-cover"
+          height={64}
+          src={store.logo.url}
+          width={64}
+        />
+      )}
+      <h1 className="font-display text-4xl tracking-tight sm:text-6xl">
+        {store.name}
+      </h1>
+      <p className="mx-auto mt-2 max-w-md text-pretty">{store.description}</p>
+      {!!store.phone && (
+        <a
+          className="inline-block py-2 underline underline-offset-4"
+          href={`tel:${store.phone.replace(/[^+\d]/g, '')}`}
+        >
+          {store.phone}
+        </a>
+      )}
+    </header>
   )
 }

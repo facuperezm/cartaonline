@@ -23,7 +23,7 @@ export function DataTablePagination<TData>({
   table,
 }: DataTablePaginationProps<TData>) {
   return (
-    <div className="mt-3 flex items-center justify-between space-x-6 px-2 lg:space-x-8">
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-2">
       <div className="flex items-center space-x-2">
         <p className="font-medium text-sm">Filas por página</p>
         <Select
@@ -32,7 +32,7 @@ export function DataTablePagination<TData>({
           }}
           value={`${table.getState().pagination.pageSize}`}
         >
-          <SelectTrigger className="h-8 w-[70px]">
+          <SelectTrigger aria-label="Filas por página" className="h-8 w-[70px]">
             <SelectValue placeholder={table.getState().pagination.pageSize} />
           </SelectTrigger>
           <SelectContent side="top">

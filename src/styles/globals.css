@@ -1,47 +1,59 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/fraunces";
+@import "@fontsource-variable/source-sans-3";
+
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@source "../";
+@config "../../tailwind.config.ts";
+
+@layer base {
+  button:enabled, [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
 
 @layer base {
   :root {
     /* Warm, appetizing color palette */
-    --background: 40 33% 98%;
-    --foreground: 20 25% 10%;
+    --background: 42 50% 96%;
+    --foreground: 30 9% 14%;
     --card: 0 0% 100%;
-    --card-foreground: 20 25% 10%;
+    --card-foreground: 30 9% 14%;
     --popover: 0 0% 100%;
-    --popover-foreground: 20 25% 10%;
-    --primary: 25 95% 53%;
+    --popover-foreground: 30 9% 14%;
+    --primary: 12 67% 42%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 47 96% 53%;
-    --secondary-foreground: 20 25% 10%;
+    --secondary: 40 45% 88%;
+    --secondary-foreground: 30 9% 14%;
     --muted: 40 20% 94%;
     --muted-foreground: 20 10% 40%;
-    --accent: 142 71% 45%;
+    --accent: 157 31% 22%;
     --accent-foreground: 0 0% 100%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
     --border: 30 20% 88%;
     --input: 30 20% 88%;
-    --ring: 25 95% 53%;
-    --radius: 1rem;
+    --ring: 12 67% 42%;
+    --radius: 0.625rem;
 
     /* Custom colors */
-    --orange: 25 95% 53%;
-    --yellow: 47 96% 53%;
-    --green: 142 71% 45%;
+    --orange: 12 67% 42%;
+    --yellow: 40 45% 88%;
+    --green: 157 31% 22%;
     --coral: 12 76% 61%;
-    --cream: 40 33% 98%;
+    --olive: 157 31% 22%;
+    --cream: 42 50% 96%;
 
     /* Sidebar - warm colors */
     --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 20 25% 10%;
-    --sidebar-primary: 25 95% 53%;
+    --sidebar-foreground: 30 9% 14%;
+    --sidebar-primary: 12 67% 42%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 40 20% 96%;
-    --sidebar-accent-foreground: 20 25% 10%;
+    --sidebar-accent-foreground: 30 9% 14%;
     --sidebar-border: 30 20% 90%;
-    --sidebar-ring: 25 95% 53%;
+    --sidebar-ring: 12 67% 42%;
   }
 
   .dark {
@@ -51,29 +63,29 @@
     --card-foreground: 40 20% 96%;
     --popover: 20 20% 12%;
     --popover-foreground: 40 20% 96%;
-    --primary: 25 95% 53%;
+    --primary: 12 67% 42%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 47 96% 53%;
-    --secondary-foreground: 20 25% 10%;
+    --secondary: 40 45% 88%;
+    --secondary-foreground: 30 9% 14%;
     --muted: 20 15% 18%;
     --muted-foreground: 40 10% 60%;
-    --accent: 142 71% 45%;
+    --accent: 157 31% 22%;
     --accent-foreground: 0 0% 100%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
     --border: 20 15% 20%;
     --input: 20 15% 20%;
-    --ring: 25 95% 53%;
+    --ring: 12 67% 42%;
 
     /* Sidebar dark - warm colors */
     --sidebar-background: 20 20% 10%;
     --sidebar-foreground: 40 20% 96%;
-    --sidebar-primary: 25 95% 53%;
+    --sidebar-primary: 12 67% 42%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 20 15% 18%;
     --sidebar-accent-foreground: 40 20% 96%;
     --sidebar-border: 20 15% 20%;
-    --sidebar-ring: 25 95% 53%;
+    --sidebar-ring: 12 67% 42%;
   }
 }
 
@@ -119,5 +131,15 @@
     text-decoration-style: wavy;
     text-decoration-color: hsl(var(--primary));
     text-underline-offset: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

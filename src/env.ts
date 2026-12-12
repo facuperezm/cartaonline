@@ -9,12 +9,9 @@ const serverEnvSchema = z.object({
   // Database
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
 
-  // Clerk (server-side)
-  CLERK_SECRET_KEY: z.string().min(1, 'CLERK_SECRET_KEY is required'),
-
-  // UploadThing
-  UPLOADTHING_SECRET: z.string().min(1, 'UPLOADTHING_SECRET is required'),
-  UPLOADTHING_APP_ID: z.string().min(1, 'UPLOADTHING_APP_ID is required'),
+  BETTER_AUTH_SECRET: z.string().min(32),
+  SMTP_URL: z.url({ protocol: /^smtps?$/ }),
+  SMTP_FROM: z.string().trim().min(1),
 
   // OpenAI (optional - only needed for AI menu import)
   OPENAI_API_KEY: z.string().optional(),
@@ -39,15 +36,6 @@ const clientEnvSchema = z.object({
     .string()
     .url('NEXT_PUBLIC_APP_URL must be a valid URL'),
 
-  // Clerk (client-side)
-  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z
-    .string()
-    .min(1, 'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY is required'),
-  NEXT_PUBLIC_CLERK_SIGN_IN_URL: z.string().default('/sign-in'),
-  NEXT_PUBLIC_CLERK_SIGN_UP_URL: z.string().default('/sign-up'),
-  NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL: z.string().default('/dashboard/stores'),
-  NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL: z.string().default('/dashboard/stores'),
-
   // Mapbox (client-side Search Box suggestions)
   NEXT_PUBLIC_MAPBOX_TOKEN: z.string().optional(),
 })
@@ -66,14 +54,6 @@ if (!serverEnvResult.success) {
 // Validate client environment variables
 const clientEnvResult = clientEnvSchema.safeParse({
   NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
-  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
-  NEXT_PUBLIC_CLERK_SIGN_IN_URL: process.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL,
-  NEXT_PUBLIC_CLERK_SIGN_UP_URL: process.env.NEXT_PUBLIC_CLERK_SIGN_UP_URL,
-  NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL:
-    process.env.NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL,
-  NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL:
-    process.env.NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL,
   NEXT_PUBLIC_MAPBOX_TOKEN: process.env.NEXT_PUBLIC_MAPBOX_TOKEN,
 })
 

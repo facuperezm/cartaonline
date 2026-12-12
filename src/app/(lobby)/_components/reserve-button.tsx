@@ -1,21 +1,45 @@
-import Link from 'next/link'
+import { MessageCircle } from 'lucide-react'
+import { formatArs } from '@/lib/money'
+import type { Dish } from './product-list'
 
-import { Icons } from '@/components/icons'
-
-type ReserveButtonProps = {
+export function ReserveButton({
+  phone,
+  products,
+  counts,
+}: {
   phone: string
-}
-
-export function ReserveButton({ phone }: ReserveButtonProps) {
+  products: Dish[]
+  counts: Record<string, number>
+}) {
+  const items = products.filter((item) => item.available && counts[item.id])
+  const total = items.reduce(
+    (sum, item) => sum + item.price * counts[item.id],
+    0,
+  )
+  const message = items.length
+    ? [
+        '¡Hola! Quisiera pedir:',
+        ...items.map(
+          (item) => `${counts[item.id]} × ${item.name} (${item.category})`,
+        ),
+        `Total estimado: ${formatArs(total)}`,
+        '¿Me confirman el pedido?',
+      ].join('\n')
+    : '¡Hola! Quisiera consultar por una reserva.'
   return (
-    <Link
-      className="sticky bottom-5 z-20 mx-auto mb-6 max-w-3xl gap-2 rounded-3xl bg-lime-500 p-2 px-4 text-center text-white shadow-md transition-all hover:bg-lime-500/90"
-      href={`https://wa.me/${phone}?text=%C2%A1Hola!%20Me%20gustar%C3%ADa%20realizar%20una%20reserva`}
-    >
-      <div className="flex gap-2">
-        <Icons.whatsapp />
-        <span>Reservar</span>
-      </div>
-    </Link>
+    <div className="sticky bottom-3 z-10 mx-auto mt-6 max-w-md print:hidden">
+      <a
+        className="flex min-h-12 items-center justify-center gap-2 rounded-lg bg-[var(--ink)] p-3 text-center font-semibold text-[color:var(--paper)] shadow-md"
+        data-order="whatsapp"
+        href={`https://wa.me/${phone}?text=${encodeURIComponent(message)}`}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        <MessageCircle className="shrink-0" size={20} />
+        {items.length
+          ? `Pedir por WhatsApp · ${formatArs(total)}`
+          : 'Consultar reserva por WhatsApp'}
+      </a>
+    </div>
   )
 }
