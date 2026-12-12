@@ -1,11 +1,9 @@
 'use client'
 
-import { FileUp, Upload } from 'lucide-react'
-import Image from 'next/image'
-import * as React from 'react'
-import { useDropzone } from 'react-dropzone'
+import { Upload } from 'lucide-react'
+import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { Icons } from '@/components/icons'
+import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -15,181 +13,281 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
-import { importMenuFromFile } from '@/lib/actions/import-menu'
+import { Input } from '@/components/ui/input'
+import { importMenuFromFile, publishMenuDraft } from '@/lib/actions/import-menu'
+import {
+  draftSchema,
+  menuTypes,
+  validMenuFile,
+} from '@/lib/validations/import-menu'
 
-type ImportMenuDialogProps = {
-  storeId: string
+type Row = {
+  id: string
+  name: string
+  category: string
+  price: string
+  description: string
 }
+const digits = /^\d+$/
+const fields = [
+  ['name', 'Nombre', 120],
+  ['price', 'Precio (ARS)', 10],
+  ['category', 'Sección', 60],
+  ['description', 'Descripción', 1000],
+] as const
 
-export function ImportMenuDialog({ storeId }: ImportMenuDialogProps) {
-  const [open, setOpen] = React.useState(false)
-  const [file, setFile] = React.useState<File | null>(null)
-  const [isPending, startTransition] = React.useTransition()
-  const [preview, setPreview] = React.useState<string | null>(null)
-
-  const onDrop = React.useCallback((acceptedFiles: File[]) => {
-    if (acceptedFiles.length > 0) {
-      const selectedFile = acceptedFiles[0]
-      setFile(selectedFile)
-
-      // Create preview for images
-      if (selectedFile.type.startsWith('image/')) {
-        const reader = new FileReader()
-        reader.onload = (e) => {
-          setPreview(e.target?.result as string)
-        }
-        reader.readAsDataURL(selectedFile)
+export function ImportMenuDialog({ storeId }: { storeId: string }) {
+  const [open, setOpen] = useState(false)
+  const [pending, start] = useTransition()
+  const [file, setFile] = useState<File>()
+  const [rows, changeRows] = useState<Row[]>([])
+  const storageKey = `carta:import:${storeId}`
+  function setRows(next: Row[]) {
+    changeRows(next)
+    try {
+      if (next.length) {
+        sessionStorage.setItem(storageKey, JSON.stringify(next))
       } else {
-        setPreview(null)
+        sessionStorage.removeItem(storageKey)
       }
+    } catch {
+      toast.warning('No pudimos guardar el borrador en esta pestaña.')
     }
-  }, [])
-
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    onDrop,
-    accept: {
-      'image/*': ['.png', '.jpg', '.jpeg', '.webp'],
-      'application/pdf': ['.pdf'],
-    },
-    maxFiles: 1,
-    maxSize: 10 * 1024 * 1024, // 10MB
-  })
-
-  const handleImport = () => {
+  }
+  const [error, setError] = useState('')
+  const editing = rows.length > 0
+  function reset() {
+    setFile(undefined)
+    setRows([])
+    setError('')
+  }
+  function read() {
     if (!file) {
-      toast.error('Por favor selecciona un archivo')
       return
     }
-
-    startTransition(async () => {
+    setError('')
+    start(async () => {
       try {
-        const formData = new FormData()
-        formData.append('storeId', storeId)
-        formData.append('file', file)
-
-        const result = await importMenuFromFile(formData)
-
-        if (result.success) {
-          toast.success(result.message || 'Menú importado correctamente')
-          setOpen(false)
-          setFile(null)
-          setPreview(null)
-        } else {
-          toast.error(result.error || 'Error al importar el menú')
+        const result = await importMenuFromFile(storeId, file)
+        if (!result.products) {
+          setError(result.error)
+          return
         }
-      } catch (error) {
-        toast.error('Error inesperado al importar el menú')
-        console.error(error)
+        setRows(
+          result.products.map((row) => ({
+            ...row,
+            id: crypto.randomUUID(),
+            price: row.price < 0 ? '' : String(row.price),
+          })),
+        )
+      } catch {
+        setError('No pudimos leer el archivo. Revisá tu conexión.')
       }
     })
   }
-
-  const handleOpenChange = (newOpen: boolean) => {
-    if (!isPending) {
-      setOpen(newOpen)
-      if (!newOpen) {
-        setFile(null)
-        setPreview(null)
-      }
+  function publish() {
+    const parsed = draftSchema.safeParse(
+      rows.map((row) => ({
+        ...row,
+        price: digits.test(row.price) ? Number(row.price) : null,
+      })),
+    )
+    if (!parsed.success) {
+      setError(
+        `Fila ${Number(parsed.error.issues[0].path[0]) + 1}. Completá el nombre, la sección y el precio entero en pesos. Revisá la extensión de los textos.`,
+      )
+      return
     }
+    setError('')
+    start(async () => {
+      try {
+        const message = await publishMenuDraft(storeId, parsed.data)
+        if (message) {
+          setError(message)
+          return
+        }
+        toast.success('Productos agregados a la carta')
+        reset()
+        setOpen(false)
+      } catch {
+        setError(
+          'No pudimos confirmar la publicación. Revisá la carta antes de volver a intentar.',
+        )
+      }
+    })
   }
-
   return (
-    <Dialog onOpenChange={handleOpenChange} open={open}>
+    <Dialog
+      onOpenChange={(value) => {
+        if (!pending) {
+          if (Boolean(value) && !editing) {
+            try {
+              const saved = sessionStorage.getItem(storageKey)
+              if (saved) {
+                changeRows(
+                  z
+                    .array(
+                      z.object({
+                        id: z.string(),
+                        name: z.string(),
+                        price: z.string(),
+                        description: z.string(),
+                        category: z.string(),
+                      }),
+                    )
+                    .parse(JSON.parse(saved)),
+                )
+              }
+            } catch {
+              setError('No pudimos recuperar el borrador de esta pestaña.')
+            }
+          }
+          setOpen(value)
+        }
+      }}
+      open={open}
+    >
       <DialogTrigger asChild>
-        <Button className="ml-1 h-8" variant="outline">
-          <Upload className="mr-2 h-4 w-4" />
-          Importar
+        <Button type="button" variant="outline">
+          <Upload size={16} />
+          {editing ? 'Ver borrador' : 'Importar'}
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[525px]">
+      <DialogContent className="max-h-[92dvh] max-w-2xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
-          <DialogTitle>Importar menú con IA</DialogTitle>
+          <DialogTitle>
+            {editing ? 'Revisá tu borrador' : 'Importá tu carta'}
+          </DialogTitle>
           <DialogDescription>
-            Sube una imagen o PDF de tu menú y la IA extraerá los productos
-            automáticamente
+            {editing
+              ? 'Verificá precios y secciones. Al publicar se agregan productos sin reemplazar los actuales. El borrador se guarda en esta pestaña hasta que la cierres.'
+              : 'Elegí una foto o un PDF de hasta 1,8 MB. Al leer la carta, se envía el archivo a OpenAI. Podés corregir todo antes de publicar. Tenés una lectura de prueba y tres al mes con Pro. Cada intento cuenta, incluso si falla. Si ya leímos el archivo este mes, reutilizamos el borrador.'}
           </DialogDescription>
         </DialogHeader>
-
-        <div className="space-y-4">
-          {file ? (
-            <div className="space-y-4">
-              {preview ? (
-                <div className="relative aspect-video w-full overflow-hidden rounded-lg border">
-                  <Image
-                    alt="Preview"
-                    className="object-contain"
-                    fill
-                    src={preview}
-                  />
-                </div>
-              ) : (
-                <div className="flex items-center gap-3 rounded-lg border p-4">
-                  <FileUp className="h-8 w-8 text-muted-foreground" />
-                  <div className="flex-1">
-                    <p className="font-medium text-sm">{file.name}</p>
-                    <p className="text-muted-foreground text-xs">
-                      {(file.size / 1024 / 1024).toFixed(2)} MB
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex gap-2">
-                <Button
-                  className="flex-1"
-                  disabled={isPending}
-                  onClick={() => {
-                    setFile(null)
-                    setPreview(null)
-                  }}
-                  variant="outline"
-                >
-                  Cambiar archivo
-                </Button>
-                <Button
-                  className="flex-1"
-                  disabled={isPending}
-                  onClick={handleImport}
-                >
-                  {isPending ? (
-                    <Icons.spinner
-                      aria-hidden="true"
-                      className="mr-2 h-4 w-4 animate-spin"
+        <div className="min-w-0 overflow-y-auto p-1">
+          {editing ? (
+            rows.map((row, i) => (
+              <fieldset
+                className="mb-3 grid min-w-0 gap-2 border-b pb-4 sm:grid-cols-2"
+                disabled={pending}
+                key={row.id}
+              >
+                <legend className="mb-2 font-semibold text-primary">
+                  Producto {i + 1}
+                </legend>
+                {fields.map(([field, label, max]) => (
+                  <label
+                    className="min-w-0 text-sm"
+                    htmlFor={row.id + field}
+                    key={field}
+                  >
+                    {label}
+                    <Input
+                      id={row.id + field}
+                      inputMode={field === 'price' ? 'numeric' : 'text'}
+                      maxLength={max}
+                      onChange={(e) => {
+                        setRows(
+                          rows.map((item) => {
+                            if (item === row) {
+                              return { ...item, [field]: e.target.value }
+                            }
+                            return item
+                          }),
+                        )
+                        setError('')
+                      }}
+                      value={row[field]}
                     />
-                  ) : null}
-                  {isPending ? 'Procesando...' : 'Importar menú'}
+                  </label>
+                ))}
+                <Button
+                  aria-label={`Quitar producto ${i + 1}`}
+                  onClick={() => {
+                    setRows(rows.filter((item) => item !== row))
+                    setError('')
+                  }}
+                  type="button"
+                  variant="ghost"
+                >
+                  Quitar
                 </Button>
-              </div>
-
-              {isPending ? (
-                <p className="text-center text-muted-foreground text-xs">
-                  Esto puede tomar unos segundos...
-                </p>
-              ) : null}
-            </div>
+              </fieldset>
+            ))
           ) : (
-            <div
-              {...getRootProps()}
-              className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-8 transition-colors ${
-                isDragActive
-                  ? 'border-primary bg-primary/5'
-                  : 'border-muted-foreground/25 hover:border-primary/50'
-              }
-              `}
+            <label
+              className="block rounded-lg border border-dashed p-4"
+              htmlFor="import-file"
             >
-              <input {...getInputProps()} />
-              <FileUp className="mb-4 h-12 w-12 text-muted-foreground" />
-              <p className="mb-2 font-medium text-sm">
-                {isDragActive
-                  ? 'Suelta el archivo aquí'
-                  : 'Arrastra un archivo o haz click para seleccionar'}
-              </p>
-              <p className="text-muted-foreground text-xs">
-                PDF, PNG, JPG o WEBP (máx. 10MB)
-              </p>
-            </div>
+              PDF, JPG, PNG o WebP
+              <Input
+                accept={menuTypes.join(',')}
+                className="mt-2"
+                disabled={pending}
+                id="import-file"
+                onChange={(e) => {
+                  const next = e.target.files?.[0]
+                  if (next !== undefined && !validMenuFile(next)) {
+                    setError('Elegí un archivo compatible de hasta 1,8 MB.')
+                    e.target.value = ''
+                    setFile(undefined)
+                    return
+                  }
+                  setFile(next)
+                  setError('')
+                }}
+                type="file"
+              />
+            </label>
           )}
+        </div>
+        <div className="space-y-3">
+          {!!error && (
+            <p className="text-destructive text-sm" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            {!!editing && (
+              <Button
+                disabled={pending}
+                onClick={reset}
+                type="button"
+                variant="ghost"
+              >
+                Descartar
+              </Button>
+            )}
+            <Button
+              disabled={pending}
+              onClick={() => {
+                setRows([
+                  ...rows,
+                  {
+                    id: crypto.randomUUID(),
+                    name: '',
+                    price: '',
+                    category: '',
+                    description: '',
+                  },
+                ])
+                setError('')
+              }}
+              type="button"
+              variant="outline"
+            >
+              {editing ? 'Agregar fila' : 'Cargar a mano'}
+            </Button>
+            {editing ? (
+              <Button disabled={pending} onClick={publish} type="button">
+                {pending ? 'Publicando…' : `Publicar (${rows.length})`}
+              </Button>
+            ) : (
+              <Button disabled={pending || !file} onClick={read} type="button">
+                {pending ? 'Leyendo…' : 'Leer con IA'}
+              </Button>
+            )}
+          </div>
         </div>
       </DialogContent>
     </Dialog>

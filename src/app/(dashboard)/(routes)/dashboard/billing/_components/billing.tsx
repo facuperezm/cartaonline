@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { CheckIcon, Clock4 } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -12,7 +13,12 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { ENTERPRISE_CARD, type Plan } from '@/config/plans'
+import {
+  ENTERPRISE_CARD,
+  LEGACY_PRO,
+  proTerms,
+  type Plan,
+} from '@/config/plans'
 import { getPlan, type SubscriptionUiState } from '@/lib/subscription'
 import { cn } from '@/lib/utils'
 
@@ -39,6 +45,9 @@ const dateFormatter = new Intl.DateTimeFormat('es-AR', {
 type BillingProps = {
   uiState: SubscriptionUiState
   activePlan: Plan
+  trial: boolean
+  annual: boolean
+  legacy: boolean
   storeCount: number
   productCount: number
   justReturnedFromMp?: boolean
@@ -47,10 +56,17 @@ type BillingProps = {
 export function Billing({
   uiState,
   activePlan,
+  trial,
+  annual,
+  legacy,
   storeCount,
   productCount,
   justReturnedFromMp = false,
 }: BillingProps) {
+  const hasAgreement = ['active', 'pending', 'cancelled-grace'].includes(
+    uiState.kind,
+  )
+  const yearly = hasAgreement && annual
   const showPendingBanner = uiState.kind === 'pending' && justReturnedFromMp
 
   return (
@@ -78,7 +94,7 @@ export function Billing({
               className="pointer-events-none text-foreground/90"
               variant="secondary"
             >
-              {activePlan.name}
+              {trial ? 'Pro de prueba' : activePlan.name}
             </Badge>
           </div>
         </CardHeader>
@@ -86,7 +102,7 @@ export function Billing({
           <UsageCard
             count={storeCount}
             limit={activePlan.storeLimit}
-            title="Tiendas"
+            title="Locales"
           />
           <UsageCard
             count={productCount}
@@ -98,7 +114,13 @@ export function Billing({
 
       <section className="grid gap-6 lg:grid-cols-3">
         <PlanCard
-          footer={<BasicCardButton uiState={uiState} />}
+          footer={
+            trial ? (
+              <p className="text-sm">Al finalizar la prueba</p>
+            ) : (
+              <BasicCardButton uiState={uiState} />
+            )
+          }
           plan={BASIC_PLAN}
         />
 
@@ -110,13 +132,24 @@ export function Billing({
               </CardDescription>
             ) : null
           }
-          footer={<ProCardButtons uiState={uiState} />}
+          footer={
+            storeCount === 0 && !hasAgreement ? (
+              <Button asChild>
+                <Link href="/dashboard/stores/new">
+                  Creá tu local para suscribirte
+                </Link>
+              </Button>
+            ) : (
+              <ProCardButtons annual={yearly} uiState={uiState} />
+            )
+          }
           highlight={
             uiState.kind === 'active' ||
             uiState.kind === 'pending' ||
             uiState.kind === 'cancelled-grace'
           }
-          plan={PRO_PLAN}
+          plan={hasAgreement && legacy ? LEGACY_PRO : PRO_PLAN}
+          annual={yearly}
         />
 
         <Card className="flex flex-col">
@@ -145,11 +178,13 @@ export function Billing({
 
 function PlanCard({
   plan,
+  annual = false,
   highlight = false,
   banner,
   footer,
 }: {
   plan: Plan
+  annual?: boolean
   highlight?: boolean
   banner?: ReactNode
   footer: ReactNode
@@ -163,10 +198,14 @@ function PlanCard({
       </CardHeader>
       <CardContent className="grid flex-1 place-items-start gap-6">
         <div className="font-bold text-3xl">
-          {plan.priceArs === 0 ? 'Gratis' : arsFormatter.format(plan.priceArs)}
+          {plan.priceArs === 0
+            ? 'Gratis'
+            : arsFormatter.format(
+                annual ? proTerms(true).transaction_amount : plan.priceArs,
+              )}
           {plan.priceArs > 0 ? (
             <span className="font-normal text-muted-foreground text-sm">
-              /mes
+              {annual ? '/año' : '/mes'}
             </span>
           ) : null}
         </div>
@@ -208,7 +247,13 @@ function BasicCardButton({ uiState }: { uiState: SubscriptionUiState }) {
   )
 }
 
-function ProCardButtons({ uiState }: { uiState: SubscriptionUiState }) {
+function ProCardButtons({
+  uiState,
+  annual,
+}: {
+  uiState: SubscriptionUiState
+  annual: boolean
+}) {
   if (uiState.kind === 'active') {
     return (
       <div className="flex w-full flex-col gap-2">
@@ -222,17 +267,29 @@ function ProCardButtons({ uiState }: { uiState: SubscriptionUiState }) {
 
   if (uiState.kind === 'pending') {
     return (
-      <Button className="w-full" disabled>
-        Pago pendiente
-      </Button>
+      <SubscriptionButton
+        annual={annual}
+        className="w-full"
+        label="Retomar pago"
+      />
     )
   }
-
   if (uiState.kind === 'cancelled-grace') {
-    return (
-      <SubscriptionButton className="w-full" label="Reactivar suscripción" />
-    )
+    return <p className="text-sm">Renovación desactivada</p>
   }
 
-  return <SubscriptionButton className="w-full" label="Suscribirse" />
+  return (
+    <div className="grid w-full gap-2">
+      <SubscriptionButton className="w-full" label="Suscribirme por mes" />
+      <SubscriptionButton
+        annual
+        className="w-full"
+        label={`Anual · ${arsFormatter.format(proTerms(true).transaction_amount)}`}
+      />
+      <p className="text-center text-sm text-muted-foreground">
+        Ahorrás dos meses con el pago anual. Renovación automática por Mercado
+        Pago.
+      </p>
+    </div>
+  )
 }

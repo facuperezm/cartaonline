@@ -1,141 +1,156 @@
 'use client'
-
-import { zodResolver } from '@hookform/resolvers/zod'
-import * as React from 'react'
-import { useForm } from 'react-hook-form'
+import type { Product } from '@/lib/schema'
+import UploadDropzone from '@/app/(dashboard)/_components/upload-dropzone'
+import { EditorOnly } from '@/app/(dashboard)/_components/menu-access'
+import { useContext, useId, useState } from 'react'
 import { toast } from 'sonner'
-import { Icons } from '@/components/icons'
 import { Button } from '@/components/ui/button'
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { PRODUCT_CATEGORIES } from '@/config/products'
-import { addProduct } from '@/lib/actions/product'
-import { catchError } from '@/lib/utils'
-import { AddProductsSchema, type Inputs } from '@/lib/validations/product'
+import { useMenuChange } from '@/hooks/use-products'
+import { productSchema } from '@/lib/validations/product'
+import DeleteProduct from './delete-product'
 
 export function AddProductForm({
-  setOpen,
   storeId,
+  setOpen,
+  product: p,
 }: {
-  setOpen: (value: boolean) => void
   storeId: string
+  setOpen: (value: boolean) => void
+  product?: Product
 }) {
-  const [isPending, startTransition] = React.useTransition()
-
-  const form = useForm<Inputs>({
-    resolver: zodResolver(AddProductsSchema),
-  })
-
-  function onSubmit(data: Inputs) {
-    startTransition(async () => {
-      try {
-        await addProduct({ ...data, storeId })
-        toast.success('Producto agregado correctamente')
-        setOpen(false)
-      } catch (err) {
-        catchError(err)
-      }
-    })
-  }
-
+  const [busy, setBusy] = useState(false)
+  const [photo, setPhoto] = useState(p?.photoUrl ?? '')
+  const editorOnly = useContext(EditorOnly)
+  const prefix = useId()
+  const { save, pending } = useMenuChange(storeId)
   return (
-    <Form {...form}>
-      <form
-        className="grid w-full max-w-xl gap-3"
-        onSubmit={form.handleSubmit(onSubmit)}
-      >
-        <FormField
-          control={form.control}
+    <form
+      className="grid gap-3 text-sm"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (busy) return
+        const data = new FormData(e.currentTarget)
+        const parsed = productSchema.safeParse({
+          ...Object.fromEntries(data),
+          price: Number(data.get('price')),
+          position: Number(data.get('position')),
+          photoUrl: data.get('photoUrl') || null,
+        })
+        if (!parsed.success) {
+          toast.error(
+            'Verificá el nombre, la categoría, el precio y la URL HTTPS.',
+          )
+          return
+        }
+        save(
+          {
+            kind: 'save',
+            data: parsed.data,
+            id: p?.id,
+            updatedAt: p?.updatedAt,
+          },
+          () => setOpen(false),
+        )
+      }}
+    >
+      <label htmlFor={`${prefix}-name`}>
+        Nombre
+        <Input
+          defaultValue={p?.name}
+          id={`${prefix}-name`}
+          maxLength={120}
           name="name"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Nombre del producto</FormLabel>
-              <FormControl>
-                <Input placeholder="Empanadas" {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
+          required
         />
-        <FormField
-          control={form.control}
-          name="price"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Precio</FormLabel>
-              <FormControl>
-                <Input placeholder="1200" type="number" {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="description"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Descripción</FormLabel>
-              <FormControl>
-                <Input
-                  placeholder="Empanada de choclo rellena de queso"
-                  type="text"
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
+      </label>
+      <div className="grid grid-cols-2 gap-3">
+        <label htmlFor={`${prefix}-price`}>
+          Precio (ARS)
+          <Input
+            defaultValue={p?.price}
+            id={`${prefix}-price`}
+            max={2_147_483_647}
+            min={0}
+            name="price"
+            required
+            type="number"
+          />
+        </label>
+        <label htmlFor={`${prefix}-position`}>
+          Orden
+          <Input
+            defaultValue={p?.position ?? 0}
+            id={`${prefix}-position`}
+            max={99_999}
+            min={0}
+            name="position"
+            required
+            type="number"
+          />
+        </label>
+      </div>
+      <label htmlFor={`${prefix}-category`}>
+        Categoría
+        <Input
+          defaultValue={p?.category}
+          id={`${prefix}-category`}
+          list="categories"
+          maxLength={60}
           name="category"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Categoria</FormLabel>
-              <Select defaultValue={field.value} onValueChange={field.onChange}>
-                <FormControl>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Seleccionar categoría" />
-                  </SelectTrigger>
-                </FormControl>
-                <SelectContent>
-                  {PRODUCT_CATEGORIES.map((category) => (
-                    <SelectItem key={category} value={category}>
-                      {category}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FormMessage />
-            </FormItem>
-          )}
+          placeholder="Ej. Cafetería"
+          required
         />
-        <Button className="mt-2 w-full transition-all" disabled={isPending}>
-          {isPending ? (
-            <Icons.spinner
-              aria-hidden="true"
-              className="mr-2 h-4 w-4 animate-spin"
-            />
-          ) : null}
-          {isPending ? 'Agregando producto' : 'Agregar producto'}
-          <span className="sr-only">Agregar producto</span>
-        </Button>
-      </form>
-    </Form>
+      </label>
+      <label htmlFor={`${prefix}-description`}>
+        Descripción
+        <Input
+          defaultValue={p?.description}
+          id={`${prefix}-description`}
+          maxLength={1000}
+          name="description"
+        />
+      </label>
+      <label htmlFor={`${prefix}-dietary`}>
+        Ingredientes y alérgenos
+        <Input
+          defaultValue={p?.dietary ?? ''}
+          id={`${prefix}-dietary`}
+          maxLength={180}
+          name="dietary"
+        />
+      </label>
+      <label htmlFor={`${prefix}-photoUrl`}>
+        Foto (URL HTTPS)
+        <Input
+          value={photo}
+          onChange={(e) => setPhoto(e.target.value)}
+          disabled={busy}
+          id={`${prefix}-photoUrl`}
+          maxLength={2048}
+          name="photoUrl"
+          type="url"
+        />
+      </label>
+      {!editorOnly && (
+        <UploadDropzone
+          storeId={storeId}
+          kind="product"
+          onBusy={setBusy}
+          onUploaded={setPhoto}
+        />
+      )}
+      <Button disabled={pending || busy} type="submit">
+        {pending ? 'Guardando…' : 'Guardar producto'}
+      </Button>
+      {p ? (
+        <DeleteProduct
+          disabled={pending}
+          onDelete={() =>
+            save({ kind: 'remove', id: p.id }, () => setOpen(false))
+          }
+        />
+      ) : null}
+    </form>
   )
 }

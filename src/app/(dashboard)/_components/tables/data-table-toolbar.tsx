@@ -5,7 +5,6 @@ import type { Table } from '@tanstack/react-table'
 
 import { Button } from '@/components/ui/button'
 
-import { statuses } from './data'
 import { DataTableFacetedFilter } from './data-table-faceted-filter'
 
 type DataTableToolbarProps<TData> = {
@@ -23,7 +22,14 @@ export function DataTableToolbar<TData>({
         {table.getColumn('category') && (
           <DataTableFacetedFilter
             column={table.getColumn('category')}
-            options={statuses}
+            options={Array.from(
+              new Set(
+                table
+                  .getCoreRowModel()
+                  .rows.map((row) => row.getValue<string>('category')),
+              ),
+              (value) => ({ label: value, value }),
+            )}
             title="Categoría"
           />
         )}

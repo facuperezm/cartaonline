@@ -20,11 +20,11 @@ export async function generateMetadata({
 }: CityPageProps): Promise<Metadata> {
   const { city } = await params
   const stores = await getStoresByCity(city)
-  const cityName = normalizeCityName(city)
+  const cityName = stores[0]?.cityName || normalizeCityName(city)
 
   return {
     title: `${cityName} | CartaOnline`,
-    description: `Los mejores restaurantes de ${cityName} | Esta página fue creada con Carta Online, crea tu carta online en minutos.`,
+    description: `Explorá las cartas digitales de restaurantes, bares y cafés en ${cityName}.`,
     robots:
       stores.length === 0
         ? {
@@ -39,19 +39,20 @@ export default async function CityPage({ params }: CityPageProps) {
   const { city } = await params
 
   const stores = await getStoresByCity(city)
-  const cityName = normalizeCityName(city)
+  const cityName = stores[0]?.cityName || normalizeCityName(city)
 
   return stores.length > 0 ? (
-    <Shell>
+    <Shell as="main">
+      <Link className="w-fit font-bold font-display text-2xl" href="/">
+        carta<span className="text-primary">online.</span>
+      </Link>
       <PageHeader
         aria-labelledby="subcategory-page-header-heading"
         id="subcategory-page-header"
       >
-        <PageHeaderHeading>
-          Estos son las mejores tiendas de {cityName}
-        </PageHeaderHeading>
+        <PageHeaderHeading>Cartas de {cityName}</PageHeaderHeading>
         <PageHeaderDescription>
-          Descubri todo lo que tienen para ofrecer ✨
+          Elegí un local para ver los platos y precios.
         </PageHeaderDescription>
       </PageHeader>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -69,13 +70,13 @@ export default async function CityPage({ params }: CityPageProps) {
       </div>
     </Shell>
   ) : (
-    <Shell variant="default">
+    <Shell as="main" variant="default">
       <PageHeader
         aria-labelledby="subcategory-page-header-heading"
         id="subcategory-page-header"
       >
         <PageHeaderHeading className="text-balance">
-          Aún no hay tiendas registradas en esta ciudad
+          Todavía no hay cartas publicadas en esta ciudad
         </PageHeaderHeading>
         <PageHeaderDescription>
           {cityName} puede ser la próxima ciudad con cartas online.

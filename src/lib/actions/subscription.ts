@@ -1,9 +1,11 @@
 'use server'
 
-import { auth } from '@clerk/nextjs/server'
+import { auth } from '@/lib/session'
 import { PreApproval } from 'mercadopago'
 import { revalidatePath } from 'next/cache'
 
+import { eq } from 'drizzle-orm'
+import { subscriptions } from '@/lib/schema'
 import { db } from '@/lib/db'
 import { mercadopago } from '@/lib/mercadopago'
 
@@ -15,8 +17,8 @@ export async function cancelSubscription(): Promise<ActionResult> {
     return { success: false, error: 'No autorizado.' }
   }
 
-  const subscription = await db.subscription.findUnique({
-    where: { userId },
+  const subscription = await db.query.subscriptions.findFirst({
+    where: eq(subscriptions.userId, userId),
   })
 
   if (!subscription?.mpPreapprovalId) {
@@ -36,17 +38,20 @@ export async function cancelSubscription(): Promise<ActionResult> {
       body: { status: 'cancelled' },
     })
 
-    // Optimistic local update; the webhook will confirm and refresh
-    // currentPeriodEnd from the canonical MP state.
-    await db.subscription.update({
-      where: { id: subscription.id },
-      data: { status: 'CANCELLED' },
-    })
+    await db
+      .update(subscriptions)
+      .set({
+        status: 'CANCELLED',
+        currentPeriodEnd:
+          subscription.currentPeriodEnd ?? subscription.nextPaymentDate,
+        checkoutUrl: null,
+      })
+      .where(eq(subscriptions.mpPreapprovalId, subscription.mpPreapprovalId))
 
     revalidatePath('/dashboard/billing')
     return { success: true }
-  } catch (error) {
-    console.error('[CANCEL_SUBSCRIPTION_ERROR]', error)
+  } catch {
+    console.error('[CANCEL_SUBSCRIPTION_ERROR]')
     return {
       success: false,
       error: 'No se pudo cancelar la suscripción. Intentalo de nuevo.',

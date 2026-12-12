@@ -1,24 +1,21 @@
-import { auth } from '@clerk/nextjs/server'
-import { AlertOctagon } from 'lucide-react'
+import { auth } from '@/lib/session'
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import React from 'react'
+import { redirect } from 'next/navigation'
 import { StoreCard } from '@/app/(dashboard)/_components/store-card'
-import { StoreCardSkeleton } from '@/app/(dashboard)/_components/store-card-skeleton'
 import {
   PageHeader,
   PageHeaderDescription,
   PageHeaderHeading,
 } from '@/components/page-header'
 import { Shell } from '@/components/shell'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { buttonVariants } from '@/components/ui/button'
 import { getStoreByUserId } from '@/lib/queries/store'
 import { cn } from '@/lib/utils'
 
 export const metadata: Metadata = {
-  title: 'Mis empresas',
-  description: 'Administra tus empresas en un solo lugar',
+  title: 'Mis locales',
+  description: 'Gestioná las cartas de tus locales',
 }
 
 export default async function StoresPage() {
@@ -30,13 +27,16 @@ export default async function StoresPage() {
 
   const allStores = await getStoreByUserId(userId)
 
+  if (!allStores.length) {
+    redirect('/dashboard/stores/new')
+  }
   return (
     <Shell variant="sidebar">
       <PageHeader>
         <div className="flex space-x-4">
-          <PageHeaderHeading className="flex-1">Tiendas</PageHeaderHeading>
+          <PageHeaderHeading className="flex-1">Mis locales</PageHeaderHeading>
           <Link
-            aria-label="Create store"
+            aria-label="Crear local"
             className={cn(
               buttonVariants({
                 size: 'sm',
@@ -44,36 +44,21 @@ export default async function StoresPage() {
             )}
             href="stores/new"
           >
-            Crear tienda
+            Crear local
           </Link>
         </div>
-        <PageHeaderDescription>Administra tus tiendas</PageHeaderDescription>
+        <PageHeaderDescription>
+          Actualizá tu carta, configurá los horarios y descargá el QR.
+        </PageHeaderDescription>
       </PageHeader>
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <React.Suspense
-          fallback={Array.from({ length: 3 }).map((_, i) => (
-            <StoreCardSkeleton key={i} />
-          ))}
-        >
-          {allStores.length === 0 ? (
-            <Alert className="col-span-3">
-              <AlertOctagon className="size-4" />
-              <AlertTitle>No tenés tiendas creadas</AlertTitle>
-              <AlertDescription>
-                Para crear una tienda, hacé click en el botón &quot;Crear
-                tienda&quot; en la barra lateral.
-              </AlertDescription>
-            </Alert>
-          ) : (
-            allStores.map((store) => (
-              <StoreCard
-                href={`/dashboard/stores/${store.id}`}
-                key={store.id}
-                store={store}
-              />
-            ))
-          )}
-        </React.Suspense>
+        {allStores.map((store) => (
+          <StoreCard
+            href={`/dashboard/stores/${store.id}`}
+            key={store.id}
+            store={store}
+          />
+        ))}
       </section>
     </Shell>
   )

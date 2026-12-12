@@ -1,0 +1,5 @@
+{
+  "plugins": ["typescript", "react", "nextjs"],
+  "categories": {"correctness": "error"},
+  "rules": {"typescript/no-floating-promises": "error"}
+}

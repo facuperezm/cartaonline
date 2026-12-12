@@ -7,11 +7,11 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
-import { createLogo } from '@/lib/actions/store'
 
 export default function UploadBtn({
   storeId,
@@ -53,7 +53,7 @@ export default function UploadBtn({
               {storeLogo ? 'Cambiar logo' : 'Subir logo'}
             </p>
             <p className="mt-0.5 text-muted-foreground text-xs">
-              Click para seleccionar
+              Imagen cuadrada
             </p>
           </div>
         </button>
@@ -61,10 +61,11 @@ export default function UploadBtn({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Actualizar logo</DialogTitle>
+          <DialogDescription>JPG, PNG o WebP de hasta 4 MB.</DialogDescription>
         </DialogHeader>
         <UploadDropzone
-          createImage={createLogo}
-          setIsOpen={setIsOpen}
+          kind="logo"
+          onUploaded={() => setIsOpen(false)}
           storeId={storeId}
         />
       </DialogContent>

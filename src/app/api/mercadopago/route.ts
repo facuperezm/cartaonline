@@ -1,104 +1,61 @@
-import type { Prisma } from '@prisma/client'
-import { PreApproval } from 'mercadopago'
+import { eq } from 'drizzle-orm'
+import { payments, subscriptions } from '@/lib/schema'
+import { syncPreapprovalById } from '@/lib/queries/subscription'
 import { revalidatePath } from 'next/cache'
 
 import { serverEnv } from '@/env'
 import { db } from '@/lib/db'
 import {
   fetchAuthorizedPayment,
-  mapMercadoPagoStatus,
-  mercadopago,
   verifyMercadoPagoSignature,
 } from '@/lib/mercadopago'
-
-const parseDate = (value?: string | null) =>
-  value ? new Date(value) : undefined
-
-async function syncPreapprovalById(preapprovalId: string) {
-  const preapproval = await new PreApproval(mercadopago).get({
-    id: preapprovalId,
-  })
-  if (!preapproval?.id) {
-    return
-  }
-
-  const status = mapMercadoPagoStatus(preapproval.status)
-  const nextPaymentDate = parseDate(preapproval.next_payment_date)
-
-  const updated = await db.subscription.updateMany({
-    where: { mpPreapprovalId: preapproval.id },
-    data: {
-      status,
-      ...(nextPaymentDate ? { nextPaymentDate } : {}),
-    },
-  })
-
-  if (updated.count === 0 && preapproval.external_reference) {
-    await db.subscription.updateMany({
-      where: { userId: String(preapproval.external_reference) },
-      data: {
-        status,
-        mpPreapprovalId: preapproval.id,
-        ...(nextPaymentDate ? { nextPaymentDate } : {}),
-      },
-    })
-  }
-}
 
 async function recordAuthorizedPayment(paymentId: string) {
   const payment = await fetchAuthorizedPayment(paymentId)
   const preapprovalId = payment.preapproval_id
-  if (!(payment.id && preapprovalId)) {
-    return
+  const status = payment.payment?.status ?? payment.status
+  if (
+    !payment.id ||
+    String(payment.id) !== paymentId ||
+    !preapprovalId ||
+    !status
+  ) {
+    return false
   }
 
-  const subscription = await db.subscription.findUnique({
-    where: { mpPreapprovalId: preapprovalId },
+  const subscription = await db.query.subscriptions.findFirst({
+    where: eq(subscriptions.mpPreapprovalId, preapprovalId),
   })
   if (!subscription) {
-    return
+    return false
   }
 
   const paymentRecord = {
-    status: payment.status ?? 'unknown',
+    status,
     amount: Number(payment.transaction_amount ?? 0),
     currency: payment.currency_id ?? 'ARS',
     paymentMethod: payment.payment_method_id ?? null,
-    rawPayload: payment as unknown as Prisma.InputJsonValue,
+    rawPayload: payment,
   }
 
-  await db.payment.upsert({
-    where: { paymentId: String(payment.id) },
-    update: paymentRecord,
-    create: {
+  await db
+    .insert(payments)
+    .values({
       paymentId: String(payment.id),
       provider: 'mercadopago',
       userId: subscription.userId,
       subscriptionId: subscription.id,
       ...paymentRecord,
-    },
-  })
+    })
+    .onConflictDoUpdate({ target: payments.paymentId, set: paymentRecord })
 
-  if (payment.status !== 'approved') {
-    return
-  }
-
-  // Recurring charge succeeded — refresh entitlement window from MP.
-  const preapproval = await new PreApproval(mercadopago).get({
-    id: preapprovalId,
-  })
-  const nextPaymentDate = parseDate(preapproval.next_payment_date)
-  const periodStart = parseDate(payment.payment_date) ?? new Date()
-
-  await db.subscription.update({
-    where: { id: subscription.id },
-    data: {
-      status: 'ACTIVE',
-      currentPeriodStart: periodStart,
-      currentPeriodEnd: nextPaymentDate ?? subscription.currentPeriodEnd,
-      nextPaymentDate: nextPaymentDate ?? subscription.nextPaymentDate,
-    },
-  })
+  // A rejected debit can also coincide with a paused or expired agreement.
+  const date =
+    payment.payment_date ?? payment.debit_date ?? payment.date_created
+  return syncPreapprovalById(
+    preapprovalId,
+    paymentRecord.status === 'approved' && date ? new Date(date) : undefined,
+  )
 }
 
 export async function POST(request: Request) {
@@ -112,7 +69,10 @@ export async function POST(request: Request) {
   }
 
   if (!serverEnv.MP_ACCESS_TOKEN) {
-    return Response.json({ ok: true })
+    return Response.json(
+      { error: 'payment-service-unavailable' },
+      { status: 503 },
+    )
   }
 
   const body = (await request.json().catch(() => null)) as {
@@ -121,22 +81,32 @@ export async function POST(request: Request) {
   } | null
 
   const type = body?.type
-  const dataId = body?.data?.id
-  if (!dataId) {
-    return Response.json({ ok: true })
+  const params = new URL(request.url).searchParams
+  const dataId = params.get('data.id') ?? params.get('id')
+  if (!dataId || String(body?.data?.id) !== dataId) {
+    return Response.json({ error: 'invalid-id' }, { status: 400 })
   }
 
   try {
-    if (type === 'subscription_preapproval') {
-      await syncPreapprovalById(dataId)
-      revalidatePath('/dashboard/billing')
-    } else if (type === 'subscription_authorized_payment') {
-      await recordAuthorizedPayment(dataId)
+    if (
+      type === 'subscription_preapproval' ||
+      type === 'subscription_authorized_payment'
+    ) {
+      const recorded =
+        type === 'subscription_preapproval'
+          ? await syncPreapprovalById(dataId)
+          : await recordAuthorizedPayment(dataId)
+      if (!recorded) {
+        return Response.json(
+          { error: 'pending-reconciliation' },
+          { status: 503 },
+        )
+      }
       revalidatePath('/dashboard/billing')
     }
     return Response.json({ ok: true })
-  } catch (error) {
-    console.error('[MP_WEBHOOK_HANDLER_ERROR]', error)
+  } catch {
+    console.error('[MP_WEBHOOK_HANDLER_ERROR]')
     return Response.json({ error: 'internal' }, { status: 500 })
   }
 }

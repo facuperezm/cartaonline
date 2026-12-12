@@ -1,19 +1,9 @@
 import '@/styles/globals.css'
 
 import type { Metadata } from 'next'
-import { Sora } from 'next/font/google'
 import { Suspense } from 'react'
-import { Toaster } from 'sonner'
-import { ClerkProviderWrapper } from '@/components/clerk-provider-wrapper'
 import { siteConfig } from '@/config/site'
 import { clientEnv } from '@/env'
-import { cn } from '@/lib/utils'
-
-const sora = Sora({
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600', '700'],
-  variable: '--font-sans',
-})
 
 export const metadata: Metadata = {
   metadataBase: new URL(clientEnv.NEXT_PUBLIC_APP_URL),
@@ -38,7 +28,7 @@ export const metadata: Metadata = {
   creator: 'Facundo Perez Montalvo',
   openGraph: {
     type: 'website',
-    locale: 'en_US',
+    locale: 'es_AR',
     url: siteConfig.url,
     title: siteConfig.name,
     description: siteConfig.description,
@@ -57,15 +47,9 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html
-      className={cn('min-h-screen scroll-smooth antialiased', sora.variable)}
-      lang="en"
-    >
+    <html className="min-h-screen scroll-smooth antialiased" lang="es-AR">
       <body className="font-sans">
-        <Suspense fallback={null}>
-          <ClerkProviderWrapper>{children}</ClerkProviderWrapper>
-        </Suspense>
-        <Toaster closeButton richColors />
+        <Suspense fallback={null}>{children}</Suspense>
       </body>
     </html>
   )

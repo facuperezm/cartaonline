@@ -7,11 +7,11 @@ import UploadDropzone from '@/app/(dashboard)/_components/upload-dropzone'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
-import { createBanner } from '@/lib/actions/store'
 import { cn } from '@/lib/utils'
 
 export default function BannerBtn({
@@ -79,10 +79,11 @@ export default function BannerBtn({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Actualizar banner</DialogTitle>
+          <DialogDescription>JPG, PNG o WebP de hasta 4 MB.</DialogDescription>
         </DialogHeader>
         <UploadDropzone
-          createImage={createBanner}
-          setIsOpen={setIsOpen}
+          kind="banner"
+          onUploaded={() => setIsOpen(false)}
           storeId={storeId}
         />
       </DialogContent>

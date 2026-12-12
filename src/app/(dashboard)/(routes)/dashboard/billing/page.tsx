@@ -1,4 +1,6 @@
-import { auth } from '@clerk/nextjs/server'
+import { and, eq, isNull, inArray } from 'drizzle-orm'
+import { users, stores, products } from '@/lib/schema'
+import { auth } from '@/lib/session'
 import type { Metadata } from 'next'
 import {
   PageHeader,
@@ -13,8 +15,8 @@ import { getActivePlan, getSubscriptionUiState } from '@/lib/subscription'
 import { Billing } from './_components/billing'
 
 export const metadata: Metadata = {
-  title: 'Billing',
-  description: 'Administra tu suscripción y plan',
+  title: 'Pagos',
+  description: 'Administrá tu suscripción y plan',
 }
 
 type BillingPageProps = {
@@ -39,23 +41,55 @@ export default async function BillingPage({ searchParams }: BillingPageProps) {
     await refreshSubscriptionFromPreapproval(preapprovalParam)
   }
 
-  const [storeCount, productCount, subscription] = await Promise.all([
-    db.store.count({ where: { userId } }),
-    db.product.count({ where: { store: { userId } } }),
-    db.subscription.findUnique({ where: { userId } }),
+  const owned = and(eq(stores.userId, userId), isNull(stores.deletedAt))
+  const [storeCount, productCount, owner] = await Promise.all([
+    db.$count(stores, owned),
+    db.$count(
+      products,
+      and(
+        isNull(products.deletedAt),
+        inArray(
+          products.storeId,
+          db.select({ id: stores.id }).from(stores).where(owned),
+        ),
+      ),
+    ),
+    db.query.users.findFirst({
+      where: eq(users.userId, userId),
+      columns: { trialUntil: true },
+      with: { subscription: true },
+    }),
   ])
 
-  const activePlan = getActivePlan(subscription)
+  const subscription = owner?.subscription
+  const activePlan = getActivePlan(subscription, owner?.trialUntil)
+  const trial =
+    activePlan.planType === 'PRO' &&
+    getActivePlan(subscription).planType === 'BASIC' &&
+    owner?.trialUntil
   const uiState = getSubscriptionUiState(subscription)
 
   return (
     <Shell className="overflow-hidden" variant="sidebar">
       <PageHeader>
         <PageHeaderHeading>Pagos</PageHeaderHeading>
-        <PageHeaderDescription>Administra tu suscripción</PageHeaderDescription>
+        <PageHeaderDescription>Administrá tu suscripción</PageHeaderDescription>
       </PageHeader>
+      {trial ? (
+        <p className="rounded-lg bg-muted p-4">
+          Probá Pro hasta el{' '}
+          {trial.toLocaleDateString('es-AR', {
+            timeZone: 'America/Argentina/Cordoba',
+          })}
+          . Sin cobro automático. Después seguís en Gratis y tu carta permanece
+          publicada.
+        </p>
+      ) : null}
       <Billing
         activePlan={activePlan}
+        trial={Boolean(trial)}
+        annual={subscription?.annual ?? false}
+        legacy={subscription?.locationLimit === 3}
         justReturnedFromMp={justReturnedFromMp}
         productCount={productCount}
         storeCount={storeCount}

@@ -1,4 +1,4 @@
-import type { Store } from '@prisma/client'
+import type { Store } from '@/lib/schema'
 import {
   AlertTriangleIcon,
   EyeOffIcon,
@@ -33,8 +33,8 @@ export function StoreDangerZone({ store }: StoreDangerZoneProps) {
         <AlertTriangleIcon className="size-4" />
         <AlertTitle>Zona de peligro</AlertTitle>
         <AlertDescription>
-          Las acciones en esta sección pueden afectar la visibilidad de tu
-          tienda o eliminarla permanentemente.
+          Las acciones en esta sección pueden afectar la visibilidad de tu carta
+          o eliminarla permanentemente.
         </AlertDescription>
       </Alert>
 
@@ -50,13 +50,13 @@ export function StoreDangerZone({ store }: StoreDangerZoneProps) {
                 <PowerIcon className="size-5 text-emerald-600" />
               )}
               <CardTitle className="text-base">
-                {isActive ? 'Desactivar tienda' : 'Activar tienda'}
+                {isActive ? 'Ocultar carta' : 'Publicar carta'}
               </CardTitle>
             </div>
             <CardDescription className="mt-2">
               {isActive
-                ? 'Tu tienda dejará de ser visible para los clientes. Podrás reactivarla en cualquier momento.'
-                : 'Tu tienda volverá a estar visible para todos los clientes.'}
+                ? 'Tu carta dejará de ser visible para los clientes. Podrás reactivarla en cualquier momento.'
+                : 'Tu carta volverá a estar visible para todos los clientes.'}
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-0">
@@ -73,7 +73,7 @@ export function StoreDangerZone({ store }: StoreDangerZoneProps) {
                 formAction={updateStoreStatus.bind(null, store.id)}
                 variant={isActive ? 'secondary' : 'default'}
               >
-                {isActive ? 'Desactivar tienda' : 'Activar tienda'}
+                {isActive ? 'Ocultar carta' : 'Publicar carta'}
               </LoadingButton>
             </form>
           </CardContent>
@@ -85,7 +85,7 @@ export function StoreDangerZone({ store }: StoreDangerZoneProps) {
             <div className="flex items-center gap-2">
               <Trash2Icon className="size-5 text-destructive" />
               <CardTitle className="text-base text-destructive">
-                Eliminar tienda
+                Eliminar local
               </CardTitle>
             </div>
             <CardDescription className="mt-2">
@@ -95,6 +95,17 @@ export function StoreDangerZone({ store }: StoreDangerZoneProps) {
           </CardHeader>
           <CardContent className="pt-0">
             <form>
+              <label className="mb-4 flex items-start gap-2 text-sm">
+                <input
+                  className="mt-1"
+                  name="confirm"
+                  required
+                  type="checkbox"
+                  value="delete"
+                />
+                Entiendo que el QR de {store.name} dejará de funcionar y no
+                podré recuperar la carta.
+              </label>
               <LoadingButton
                 action="delete"
                 className="w-full"

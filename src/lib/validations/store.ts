@@ -1,16 +1,24 @@
 import * as z from 'zod'
 
-export const updateStoreSchema = z.object({
-  name: z.string().min(3).max(50).optional(),
-  description: z.string().optional(),
-  mapboxId: z.string().min(1).optional(),
-  sessionToken: z.string().min(1).optional(),
+export const storeSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(3, 'Ingresá al menos 3 caracteres.')
+    .max(50, 'Usá hasta 50 caracteres.'),
 })
 
-export const storeSchema = z.object({
-  name: z.string().min(3, 'El nombre debe tener al menos 3 caracteres.'),
-  phone: z.string().min(8, 'El teléfono debe tener al menos 8 caracteres.'),
-  description: z.string(),
-  mapboxId: z.string().min(1, 'Seleccioná una dirección de la lista.'),
-  sessionToken: z.string().min(1, 'La sesión de búsqueda expiró.'),
+export const updateStoreSchema = storeSchema.partial().extend({
+  description: z.string().trim().max(600).optional(),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^(?:\+?[1-9]\d{7,14})?$/)
+    .transform((value) => value.replace('+', ''))
+    .optional(),
+  theme: z
+    .enum(['editorial', 'minimal', 'nocturno', 'cantina', 'clasico'])
+    .optional(),
+  mapboxId: z.string().min(1).optional(),
+  sessionToken: z.string().min(1).optional(),
 })

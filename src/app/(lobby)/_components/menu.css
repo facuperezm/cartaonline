@@ -1,0 +1,44 @@
+#menu {
+  --ink: #183e30;
+  --paper: #faf6e9;
+  color: var(--ink);
+  background: var(--paper);
+}
+#menu[data-theme="nocturno"] {
+  --ink: #fee7bf;
+  --paper: #231e20;
+  color-scheme: dark;
+}
+#menu[data-theme="minimal"] {
+  --ink: #1a1a1a;
+  --paper: white;
+}
+#menu[data-theme="minimal"] :is(h1, h2) {
+  font-family: inherit;
+}
+#menu[data-theme="cantina"] {
+  --ink: #902811;
+  --paper: #ffe6a2;
+}
+#menu[data-theme="cantina"] :is(h1, h2) {
+  text-transform: uppercase;
+  font-weight: 900;
+}
+#menu[data-theme="clasico"] {
+  --ink: #412527;
+  --paper: #fffaf7;
+}
+#menu[data-theme="clasico"] :is(h1, h2) {
+  font-family: Georgia, serif;
+  font-style: italic;
+  text-align: center;
+}
+#menu article + article {
+  border-top: 1px solid color-mix(in srgb, currentColor 23%, transparent);
+}
+@media print {
+  #menu[data-theme] {
+    --ink: black;
+    --paper: white;
+  }
+}

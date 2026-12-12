@@ -5,6 +5,8 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
 
 # next.js
 /.next/
@@ -26,10 +28,16 @@ yarn-error.log*
 
 # local env files
 .env
-.env*.local
+.env.*
+!.env.example
+*.dump
+*.backup
+legacy-owners*.json
 
 # vercel
 .vercel
 
 # typescript
 *.tsbuildinfo
+# Project-local build and package caches
+/.next-local/

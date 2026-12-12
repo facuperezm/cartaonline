@@ -1,4 +1,4 @@
-import type { Store } from '@prisma/client'
+import type { Store } from '@/lib/schema'
 import Link from 'next/link'
 import { AspectRatio } from '@/components/ui/aspect-ratio'
 import { Badge } from '@/components/ui/badge'

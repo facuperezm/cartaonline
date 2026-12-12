@@ -54,7 +54,6 @@ export function MapboxAddressSearch({
 
   useEffect(() => {
     if (!(accessToken && query.trim().length >= 3 && !mapboxId)) {
-      setSuggestions([])
       return
     }
 
@@ -104,6 +103,7 @@ export function MapboxAddressSearch({
             disabled={!accessToken}
             id={inputId}
             onChange={(event) => {
+              setSuggestions([])
               setQuery(event.target.value)
               setMapboxId('')
             }}

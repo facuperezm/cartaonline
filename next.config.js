@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   cacheComponents: true,
+  partialPrefetching: true,
   experimental: {
     optimizePackageImports: ['lucide-react'],
     serverActions: {
@@ -14,6 +15,9 @@ const nextConfig = {
     formats: ['image/avif', 'image/webp'],
     minimumCacheTTL: 31_536_000,
     remotePatterns: [
+      ...(process.env.R2_PUBLIC_URL
+        ? [new URL('/menus/**', process.env.R2_PUBLIC_URL)]
+        : []),
       {
         protocol: 'https',
         hostname: 'utfs.io',

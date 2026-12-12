@@ -1,0 +1,76 @@
+name: Carta Online CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: carta
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d carta"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:ci-only@127.0.0.1:5432/carta
+      NEXT_PUBLIC_APP_URL: http://127.0.0.1:3217
+      NEXT_TELEMETRY_DISABLED: '1'
+      SMTP_URL: smtp://127.0.0.1:25271
+      SMTP_FROM: carta@example.test
+      USAGE_ADMIN_ID: demo-owner
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Prepare the isolated test environment
+        run: |
+          corepack enable pnpm
+          echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          pnpm install --frozen-lockfile
+      - run: pnpm audit --audit-level high
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm test:db
+      - name: Migrate a legacy restaurant and restore its backup into a separate database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          export DATABASE_URL="${DATABASE_URL%/*}/carta_fixture"
+          docker exec "$PG_CONTAINER" createdb -U postgres carta_fixture
+          pnpm exec tsx scripts/fixtures/restore-check.ts setup
+          docker exec "$PG_CONTAINER" pg_dump -U postgres -Fc carta_fixture > "$RUNNER_TEMP/legacy.dump"
+          LEGACY_OWNERS_FILE=scripts/fixtures/owners.json pnpm migrate
+          docker exec "$PG_CONTAINER" createdb -U postgres carta_restored
+          docker exec -i "$PG_CONTAINER" pg_restore -U postgres --exit-on-error -d carta_restored < "$RUNNER_TEMP/legacy.dump"
+          DATABASE_URL="${DATABASE_URL%/*}/carta_restored" pnpm exec tsx scripts/fixtures/restore-check.ts
+      - name: Prepare a fresh installation
+        run: |
+          pnpm migrate
+          pnpm migrate
+          pnpm seed
+          pnpm migrate:media
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium --only-shell
+      - run: pnpm test:e2e --reporter=list

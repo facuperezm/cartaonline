@@ -1,20 +1,28 @@
-import { UtensilsCrossed } from 'lucide-react'
 import Link from 'next/link'
 
-import { siteConfig } from '@/config/site'
-
-export function MainNav() {
+export function MainNav({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <div className="hidden gap-6 lg:flex">
-      <Link className="group flex items-center space-x-2" href="/">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-transform group-hover:rotate-3 group-hover:scale-110">
-          <UtensilsCrossed aria-hidden="true" className="h-5 w-5" />
-        </div>
-        <span className="inline-block font-bold text-xl tracking-tight">
-          {siteConfig.name}
-        </span>
-        <span className="sr-only">Home</span>
+    <nav
+      aria-label="Principal"
+      className="flex flex-col gap-2 font-medium md:flex-row md:gap-8"
+    >
+      <Link
+        className="py-3 hover:underline"
+        href="/#como-funciona"
+        onClick={onNavigate}
+      >
+        Cómo funciona
       </Link>
-    </div>
+      <Link className="py-3 hover:underline" href="/demo" onClick={onNavigate}>
+        Ver ejemplo
+      </Link>
+      <Link
+        className="py-3 hover:underline"
+        href="/#planes"
+        onClick={onNavigate}
+      >
+        Planes
+      </Link>
+    </nav>
   )
 }
