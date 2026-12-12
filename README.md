@@ -5,10 +5,6 @@
 </h3>
 <p>Cartaonline is a streamlined store management application designed specifically for local restaurants. It provides an intuitive platform for restaurants to effortlessly upload and manage their menus.</p>
 
-<span>&nbsp;✦&nbsp;</span>
-<a href="https://cartaonline.facupm.dev">Live website</a>
-<span>&nbsp;✦&nbsp;</span>
-
 ![App Screenshot](./public/screenshot.webp)
 
 </div>
